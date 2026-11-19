@@ -37,6 +37,8 @@ struct ContentView: View {
 
     @Default(.showNotHumanFace) var showNotHumanFace
 
+    @Default(.showNotchVisualizer) var showNotchVisualizerSetting
+
     // Shared interactive spring for movement/resizing to avoid conflicting animations
     private let animationSpring = Animation.interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
 
@@ -56,6 +58,11 @@ struct ContentView: View {
                 ? cornerRadiusInsets.opened.bottom
                 : cornerRadiusInsets.closed.bottom
         )
+    }
+
+    private var showNotchVisualizer: Bool {
+        showNotchVisualizerSetting && vm.notchState == .closed && !isHovering
+            && musicManager.isPlaying && !vm.hideOnClosed
     }
 
     private var computedChinWidth: CGFloat {
@@ -127,6 +134,17 @@ struct ContentView: View {
                             .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
                             .animation(.smooth, value: gestureProgress)
                     }
+                    .overlay(alignment: .bottom) {
+                        if showNotchVisualizer, #available(macOS 14.2, *) {
+                            NotchBarsVisualizer()
+                                // Stay within the flat bottom edge, not the rounded corners.
+                                .padding(.horizontal, cornerRadiusInsets.closed.top + cornerRadiusInsets.closed.bottom)
+                                .offset(y: 15)
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.25), value: showNotchVisualizer)
                     .contentShape(Rectangle())
                     .onHover { hovering in
                         handleHover(hovering)
