@@ -414,6 +414,19 @@ final class NotificationXPCDelegate: NSObject, BoringNotchXPCAppDelegate {
 }
 
 extension XPCHelperClient {
+    /// nil = can't tell (helper lacks access to the Focus database).
+    nonisolated func focusModeActive() async -> Bool? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let value: NSNumber? = try await service.withContinuation { service, continuation in
+                service.focusModeActive { continuation.resume(returning: $0) }
+            }
+            return value?.boolValue
+        } catch {
+            return nil
+        }
+    }
+
     nonisolated func startNotificationWatching() async -> Bool {
         do {
             let service = await MainActor.run { ensureRemoteService() }

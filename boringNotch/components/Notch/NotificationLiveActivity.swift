@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-private struct NotificationSourceIcon: View {
+struct NotificationSourceIcon: View {
     let bundleID: String?
     let size: CGFloat
 

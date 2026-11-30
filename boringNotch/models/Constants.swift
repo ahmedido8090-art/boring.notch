@@ -522,6 +522,22 @@ extension Defaults.Keys {
     // MARK: Notifications
     /// Off by default: mirroring banners needs Accessibility access.
     static let notificationLiveActivity = Key<Bool>("notificationLiveActivity", default: false)
+    /// Samsung-style water-drop banner below the notch (replaces the icon + dot).
+    static let notificationDrop = Key<Bool>("notificationDrop", default: true)
+    /// Seconds a notification stays on screen before it retracts.
+    static let notificationDisplayDuration = Key<Double>("notificationDisplayDuration", default: 6)
+    /// 0.5 = twice as slow, 2 = twice as fast.
+    static let notificationAnimationSpeed = Key<Double>("notificationAnimationSpeed", default: 1)
+    /// Faint glow in the source app's icon colour around the pill.
+    static let notificationTint = Key<Bool>("notificationTint", default: true)
+    static let notificationSound = Key<Bool>("notificationSound", default: false)
+    static let notificationHaptic = Key<Bool>("notificationHaptic", default: true)
+    /// Show "New notification" instead of the text; hover reveals it.
+    static let notificationHideAllContent = Key<Bool>("notificationHideAllContent", default: false)
+    static let notificationHideContentApps = Key<Set<String>>("notificationHideContentApps", default: [])
+    static let notificationHideWhenMirroring = Key<Bool>("notificationHideWhenMirroring", default: true)
+    static let notificationFocusBehavior = Key<NotificationFocusBehavior>("notificationFocusBehavior", default: .quiet)
+    static let notificationMusicInterplay = Key<Bool>("notificationMusicInterplay", default: true)
     static let notificationsFromAllApps = Key<Bool>("notificationsFromAllApps", default: false)
     static let notificationAllowedApps = Key<Set<String>>(
         "notificationAllowedApps",

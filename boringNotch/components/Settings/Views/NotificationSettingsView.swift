@@ -16,6 +16,11 @@ private struct NotificationApp: Identifiable {
 struct NotificationSettingsView: View {
     @Default(.notificationLiveActivity) private var notificationLiveActivity
     @Default(.notificationsFromAllApps) private var notificationsFromAllApps
+    @Default(.notificationDisplayDuration) private var displayDuration
+    @Default(.notificationAnimationSpeed) private var animationSpeed
+    @Default(.notificationFocusBehavior) private var focusBehavior
+    @Default(.notificationHideContentApps) private var hideContentApps
+    @ObservedObject private var notificationManager = SystemNotificationManager.shared
     @Default(.notificationAllowedApps) private var allowedApps
     @State private var isAccessibilityAuthorized = true
 
@@ -31,11 +36,104 @@ struct NotificationSettingsView: View {
                 Defaults.Toggle(key: .notificationLiveActivity) {
                     Text("Show notifications in the notch")
                 }
+
+                Defaults.Toggle(key: .notificationDrop) {
+                    Text("Water-drop animation")
+                }
+                .disabled(!notificationLiveActivity)
+
+                HStack {
+                    Text("Show for")
+                    Slider(value: $displayDuration, in: 3...12, step: 1)
+                    Text("\(Int(displayDuration))s")
+                        .monospacedDigit()
+                        .frame(width: 30, alignment: .trailing)
+                }
+                .disabled(!notificationLiveActivity)
+
+                Button("Send test notification") {
+                    SystemNotificationManager.shared.showTest()
+                }
             } footer: {
                 Text("Requires \(AccessibilityPermission.displayName). Only visible banners are mirrored.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section("Animation") {
+                Defaults.Toggle(key: .notificationTint) {
+                    Text("Tint with the app's colour")
+                }
+                HStack {
+                    Text("Speed")
+                    Slider(value: $animationSpeed, in: 0.5...2, step: 0.25)
+                    Text(String(format: "%.2g×", animationSpeed))
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .trailing)
+                }
+                Defaults.Toggle(key: .notificationHaptic) {
+                    Text("Haptic tap when the drop lands")
+                }
+                Defaults.Toggle(key: .notificationSound) {
+                    Text("Soft sound when the drop lands")
+                }
+                Defaults.Toggle(key: .notificationMusicInterplay) {
+                    Text("Pulse the visualizer and tuck away lyrics")
+                }
+            }
+            .disabled(!notificationLiveActivity)
+
+            Section {
+                Picker("When a Focus is on", selection: $focusBehavior) {
+                    ForEach(NotificationFocusBehavior.allCases) { Text($0.localizedName).tag($0) }
+                }
+            } header: {
+                Text("Focus")
+            } footer: {
+                Group {
+                    switch notificationManager.isFocused {
+                    case .some(true): Text("A Focus is on right now.")
+                    case .some(false): Text("No Focus is on right now. \"Show quietly\" hides the text and skips sound and haptics.")
+                    case .none: Text("Can't read your Focus status yet. Grant Full Disk Access to BoringNotchXPCHelper in System Settings → Privacy & Security.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .disabled(!notificationLiveActivity)
+
+            Section {
+                Defaults.Toggle(key: .notificationHideAllContent) {
+                    Text("Always hide the text")
+                }
+                Defaults.Toggle(key: .notificationHideWhenMirroring) {
+                    Text("Hide the text while a display is mirrored")
+                }
+                ForEach(hideContentApps.sorted(), id: \.self) { bundleID in
+                    HStack {
+                        appIcon(for: bundleID)
+                            .resizable().scaledToFit()
+                            .frame(width: 20, height: 20)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        Text(displayName(for: bundleID))
+                        Spacer()
+                        Button("Remove", role: .destructive) { hideContentApps.remove(bundleID) }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                Button {
+                    chooseApplication(into: .hide)
+                } label: {
+                    Label("Hide text for an app…", systemImage: "plus")
+                }
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("Hidden notifications show only the app name. Hovering the pill reveals the text.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .disabled(!notificationLiveActivity)
 
             if !isAccessibilityAuthorized {
                 Section {
@@ -130,7 +228,9 @@ struct NotificationSettingsView: View {
         }
     }
 
-    private func chooseApplication() {
+    private enum AppTarget { case allow, hide }
+
+    private func chooseApplication(into target: AppTarget = .allow) {
         let panel = NSOpenPanel()
         panel.allowedFileTypes = ["app"]
         panel.allowsMultipleSelection = true
@@ -141,7 +241,10 @@ struct NotificationSettingsView: View {
             let bundleIDs = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
             guard !bundleIDs.isEmpty else { return }
             DispatchQueue.main.async {
-                allowedApps.formUnion(bundleIDs)
+                switch target {
+                case .allow: allowedApps.formUnion(bundleIDs)
+                case .hide: hideContentApps.formUnion(bundleIDs)
+                }
             }
         }
     }

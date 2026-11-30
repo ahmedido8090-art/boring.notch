@@ -60,6 +60,8 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func startNotificationWatching(with reply: @escaping (Bool) -> Void)
     func stopNotificationWatching()
     func setNotificationFilter(_ bundleIDs: [String], allApps: Bool)
+    /// nil when macOS' Focus database can't be read (no Full Disk Access).
+    func focusModeActive(with reply: @escaping (NSNumber?) -> Void)
 }
 
 @objc protocol BoringNotchXPCHelperDelegate {

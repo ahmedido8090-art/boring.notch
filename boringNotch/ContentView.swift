@@ -117,7 +117,7 @@ struct ContentView: View {
     private var liveActivities: [LiveActivityItem] {
         var items: [LiveActivityItem] = []
 
-        if let notification = notificationManager.activeNotification {
+        if let notification = notificationManager.activeNotification, !Defaults[.notificationDrop] {
             items.append(.notification(notification))
         }
 
@@ -327,6 +327,14 @@ struct ContentView: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: showBarsVisualizer)
+                    .overlay(alignment: .bottom) {
+                        if Defaults[.notificationDrop] && vm.notchState == .closed {
+                            let clearance = showBarsVisualizer ? NotchBarsVisualizer.totalHeight : 0
+                            NotificationDropHost(clearance: clearance)
+                                .environmentObject(vm)
+                                .offset(y: NotificationDropHost.reservedHeight(clearance: clearance) - 8)
+                        }
+                    }
                     .modifier(NotchBreathing(active: showBarsVisualizer && notchBreathing, shape: currentNotchShape))
                     .contentShape(Rectangle())
                     .onHover { hovering in

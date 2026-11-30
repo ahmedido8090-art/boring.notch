@@ -164,6 +164,20 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         DispatchQueue.main.async { Self.watcher.stop() }
     }
 
+    @objc func focusModeActive(with reply: @escaping (NSNumber?) -> Void) {
+        let url = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/DoNotDisturb/DB/Assertions.json")
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["data"] as? [[String: Any]] else {
+            reply(nil)
+            return
+        }
+        // A Focus is on while any store holds an assertion record.
+        let active = entries.contains { ($0["storeAssertionRecords"] as? [Any])?.isEmpty == false }
+        reply(NSNumber(value: active))
+    }
+
     @objc func setNotificationFilter(_ bundleIDs: [String], allApps: Bool) {
         DispatchQueue.main.async {
             Self.watcher.configureFilter(bundleIDs: Set(bundleIDs), allApps: allApps)

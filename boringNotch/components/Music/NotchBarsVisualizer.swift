@@ -76,6 +76,8 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerLyricStyle) var lyricStyle
     @Default(.notchVisualizerLyricAlbumColor) var lyricAlbumColor
     @ObservedObject private var lyrics = LyricsService.shared
+    @ObservedObject private var notifications = SystemNotificationManager.shared
+    @Default(.notificationMusicInterplay) var notificationInterplay
 
     @State private var engine = VisualizerEngine()
 
@@ -131,6 +133,9 @@ struct NotchBarsVisualizer: View {
                         palette: VisualizerPalette(
                             primary: primary, secondary: secondary, hueShift: CGFloat(engine.lastHueShift), beat: 0)
                     )
+                    // Lyrics step back while a notification is on screen.
+                    .opacity(notificationInterplay && notifications.activeNotification != nil ? 0.15 : 1)
+                    .animation(.easeInOut(duration: 0.4), value: notifications.activeNotification != nil)
                 }
             }
         }
@@ -393,6 +398,8 @@ final class NotchPulse: @unchecked Sendable {
     static let shared = NotchPulse()
     /// Smoothed 0…1 beat, already scaled by volume.
     var breath: Float = 0
+    /// Set when a notification drop lands; the engine turns it into one extra beat.
+    var kickPending = false
 }
 
 /// Gently grows the notch on strong beats while the visualizer is showing.
@@ -443,6 +450,7 @@ private final class VisualizerEngine {
     private var reference: Float = -24
     private var bassAverage: Float = -60
     private var beat: Float = 0
+    private var kickLevel: Float = 0
     private var lastBeatTime: Double = 0
     private var gain: Float = 1
     private var bars: [Float] = []
@@ -521,6 +529,11 @@ private final class VisualizerEngine {
             for i in bandLevels.indices { bandLevels[i] *= powf(0.85, frames) }
         }
         beat = beatEnabled ? beat * powf(0.87, frames) : 0
+        if NotchPulse.shared.kickPending {
+            NotchPulse.shared.kickPending = false
+            kickLevel = 1
+        }
+        kickLevel *= powf(0.9, frames)
 
         // Colour motion: the palette hue sways faster when the music is louder and gets a
         // nudge on every beat.
@@ -574,9 +587,9 @@ private final class VisualizerEngine {
                 peaks[i] = max(level, peaks[i] - Self.peakFallPerSecond * dt)
             }
         }
-        lastBeat = beat * gain
+        lastBeat = max(beat, kickLevel) * gain
         return VisualizerFrame(
-            levels: bars, peaks: peaks, visible: visible, beat: beat * gain, gain: gain, hueShift: lastHueShift)
+            levels: bars, peaks: peaks, visible: visible, beat: max(beat, kickLevel) * gain, gain: gain, hueShift: lastHueShift)
     }
 
     /// Cosine-interpolates `bands` at `position` (0…1 across the band list).
