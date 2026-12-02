@@ -467,6 +467,14 @@ extension XPCHelperClient {
         }
     }
 
+    /// Hide (or stop hiding) macOS' own device-connected pill.
+    nonisolated func setSmartRoutingBannerSuppressed(_ suppressed: Bool) {
+        Task {
+            let service = await MainActor.run { ensureRemoteService() }
+            try? await service.withService { $0.setSmartRoutingBannerSuppressed(suppressed) }
+        }
+    }
+
     /// Tell the helper what became of a mirrored banner (see the protocol).
     nonisolated func acknowledgeNotification(token: String, shown: Bool) {
         Task {

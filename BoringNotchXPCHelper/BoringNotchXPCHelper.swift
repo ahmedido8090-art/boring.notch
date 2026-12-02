@@ -28,6 +28,10 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         // back to macOS the moment the connection drops.
         let lost: () -> Void = { [weak self] in
             DispatchQueue.main.async {
+                if let self, Self.smartRoutingOwner == ObjectIdentifier(self) {
+                    Self.smartRoutingOwner = nil
+                    Self.smartRoutingSuppressor.setEnabled(false)
+                }
                 guard let self, Self.watcherOwner == ObjectIdentifier(self) else { return }
                 NSLog("[boringNotch] app connection lost — releasing notification banners")
                 Self.watcherOwner = nil
@@ -140,6 +144,8 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     private static let watcher = NotificationWatcher()
     /// The helper instance (one per connection) whose proxy receives banners.
     private static var watcherOwner: ObjectIdentifier?
+    private static let smartRoutingSuppressor = SmartRoutingBannerSuppressor()
+    private static var smartRoutingOwner: ObjectIdentifier?
 
     @objc func startNotificationWatching(with reply: @escaping (Bool) -> Void) {
         // Capture the delegate for this connection before hopping queues —
@@ -186,6 +192,13 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    @objc func setSmartRoutingBannerSuppressed(_ suppressed: Bool) {
+        DispatchQueue.main.async {
+            Self.smartRoutingOwner = suppressed ? ObjectIdentifier(self) : nil
+            Self.smartRoutingSuppressor.setEnabled(suppressed)
+        }
+    }
+
     @objc func acknowledgeNotification(_ token: String, shown: Bool) {
         DispatchQueue.main.async { Self.watcher.acknowledge(token: token, shown: shown) }
     }
@@ -223,6 +236,9 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
+        // The profiler is CPU-heavy; keep it from competing with the notch's
+        // animation, which is on screen at the same moment.
+        process.qualityOfService = .background
         do { try process.run() } catch { return nil }
 
         // Don't let a stuck profiler hold the connection forever.

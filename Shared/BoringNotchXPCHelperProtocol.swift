@@ -65,6 +65,9 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     /// The app's verdict on a mirrored banner. Without one the helper puts
     /// the native banner back; `shown == false` does so immediately.
     func acknowledgeNotification(_ token: String, shown: Bool)
+    /// Hide macOS' own "AirPods Connected" pill (the notch shows its own
+    /// device banner instead). Idempotent; the app re-sends it periodically.
+    func setSmartRoutingBannerSuppressed(_ suppressed: Bool)
     func setNotificationFilter(_ bundleIDs: [String], allApps: Bool)
     /// nil when macOS' Focus database can't be read (no Full Disk Access).
     func focusModeActive(with reply: @escaping (NSNumber?) -> Void)

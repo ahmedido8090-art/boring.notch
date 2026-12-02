@@ -30,6 +30,7 @@ final class DeviceConnectionMonitor {
     private var quietUntil = Date.distantPast
     private var lastShown: [String: Date] = [:]
     private var batteryTasks: [String: Task<Void, Never>] = [:]
+    private var disconnectTasks: [String: Task<Void, Never>] = [:]
     private var listenerBlock: AudioObjectPropertyListenerBlock?
 
     private init() {}
@@ -41,6 +42,19 @@ final class DeviceConnectionMonitor {
         routes.$devices
             .sink { [weak self] devices in self?.devicesChanged(devices) }
             .store(in: &cancellables)
+
+        // macOS draws its own "AirPods Connected" pill, which clashes with
+        // ours. Keep the helper told whether to hide it: on change, and
+        // periodically so a relaunched helper picks the setting back up.
+        Defaults.publisher(.deviceBanners)
+            .sink { change in XPCHelperClient.shared.setSmartRoutingBannerSuppressed(change.newValue) }
+            .store(in: &cancellables)
+        Task { @MainActor in
+            while true {
+                XPCHelperClient.shared.setSmartRoutingBannerSuppressed(Defaults[.deviceBanners])
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
 
         let refresh: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             Task { @MainActor in self?.routes.refreshDevices() }
@@ -135,6 +149,8 @@ final class DeviceConnectionMonitor {
     }
 
     private func connected(_ device: AudioOutputDevice) {
+        // It came back before the disconnect banner was due.
+        disconnectTasks.removeValue(forKey: device.name)?.cancel()
         guard shouldShow(name: device.name, event: "connected") else { return }
         let base = DeviceBanner(
             event: .connected, name: device.name, symbol: device.iconName,
@@ -145,13 +161,16 @@ final class DeviceConnectionMonitor {
             return
         }
 
-        // Battery needs a profiler run; show as soon as the first answer is
-        // in, then keep trying (AirPods report their levels a few seconds
-        // after connecting) and update the banner in place.
+        // Drop the banner straight away, then fill in the battery rings once
+        // the drop animation has settled: reading them needs a heavy
+        // system_profiler run that must not land mid-animation. AirPods report
+        // their levels a few seconds after connecting, so keep trying and
+        // update the banner in place.
+        submit(base, id: Self.bannerID(device.name))
         batteryTasks[device.name]?.cancel()
         batteryTasks[device.name] = Task { [weak self] in
             var banner = base
-            for (attempt, delay) in [0.4, 3.0, 5.0].enumerated() {
+            for delay in [1.5, 2.5, 3.0] {
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled, let self else { return }
                 let levels = await XPCHelperClient.shared.bluetoothBattery(forDeviceNamed: device.name)
@@ -161,10 +180,9 @@ final class DeviceConnectionMonitor {
                         left: levels["left"], right: levels["right"],
                         caseLevel: levels["case"], main: levels["main"]
                     )
-                    self.submit(banner, id: Self.bannerID(device.name), updateOnly: attempt > 0)
+                    self.submit(banner, id: Self.bannerID(device.name), updateOnly: true)
                     return
                 }
-                if attempt == 0 { self.submit(banner, id: Self.bannerID(device.name)) }
             }
         }
     }
@@ -172,12 +190,27 @@ final class DeviceConnectionMonitor {
     private func disconnected(_ device: AudioOutputDevice) {
         batteryTasks.removeValue(forKey: device.name)?.cancel()
         guard shouldShow(name: device.name, event: "disconnected") else { return }
-        // The default output has moved on by the time the list changes.
-        let fallback = routes.activeDevice.map(\.name)
-        submit(DeviceBanner(
-            event: .disconnected, name: device.name, symbol: device.iconName,
-            fallbackOutput: fallback, battery: .init()
-        ), id: Self.bannerID(device.name))
+        // The list changes before macOS has moved the default output, so
+        // reading it now still names the device that just left ("sound moved
+        // to AirPods" on an AirPods disconnect). Give it a moment, re-read,
+        // and never report the departed device as where the sound went.
+        let name = device.name
+        let symbol = device.iconName
+        disconnectTasks[name]?.cancel()
+        disconnectTasks[name] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, let self else { return }
+            await withCheckedContinuation { continuation in
+                self.routes.refreshDevices { continuation.resume() }
+            }
+            guard !Task.isCancelled else { return }
+            self.disconnectTasks.removeValue(forKey: name)
+            let fallback = self.routes.activeDevice.map(\.name).flatMap { $0 == name ? nil : $0 }
+            self.submit(DeviceBanner(
+                event: .disconnected, name: name, symbol: symbol,
+                fallbackOutput: fallback, battery: .init()
+            ), id: Self.bannerID(name))
+        }
     }
 
     /// Drops repeats of the same event inside a few seconds (flapping links).
