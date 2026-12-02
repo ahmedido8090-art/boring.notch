@@ -35,6 +35,14 @@ extension View {
     }
 }
 
+extension View {
+    /// Trackpad / wheel part of `panGesture` alone, for views that bring
+    /// their own drag handling (and so keep taps working).
+    func scrollPanGesture(direction: PanDirection, threshold: CGFloat = 4, action: @escaping (CGFloat, NSEvent.Phase) -> Void) -> some View {
+        background(ScrollMonitor(direction: direction, threshold: threshold, action: action))
+    }
+}
+
 private struct ScrollMonitor: NSViewRepresentable {
     let direction: PanDirection
     let threshold: CGFloat

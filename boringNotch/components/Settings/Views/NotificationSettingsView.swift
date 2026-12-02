@@ -60,6 +60,21 @@ struct NotificationSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                Defaults.Toggle(key: .deviceBanners) {
+                    Text("Show when a device connects")
+                }
+                Button("Send test device banner") {
+                    DeviceConnectionMonitor.shared.showTest()
+                }
+            } header: {
+                Text("Devices")
+            } footer: {
+                Text("AirPods, Bluetooth speakers and USB headsets, with battery levels where the device reports them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Animation") {
                 Defaults.Toggle(key: .notificationTint) {
                     Text("Tint with the app's colour")

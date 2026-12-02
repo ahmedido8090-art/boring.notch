@@ -76,7 +76,7 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerLyricStyle) var lyricStyle
     @Default(.notchVisualizerLyricAlbumColor) var lyricAlbumColor
     @ObservedObject private var lyrics = LyricsService.shared
-    @ObservedObject private var notifications = SystemNotificationManager.shared
+    @ObservedObject private var banners = NotchBannerCenter.shared
     @Default(.notificationMusicInterplay) var notificationInterplay
 
     @State private var engine = VisualizerEngine()
@@ -134,8 +134,8 @@ struct NotchBarsVisualizer: View {
                             primary: primary, secondary: secondary, hueShift: CGFloat(engine.lastHueShift), beat: 0)
                     )
                     // Lyrics step back while a notification is on screen.
-                    .opacity(notificationInterplay && notifications.activeNotification != nil ? 0.15 : 1)
-                    .animation(.easeInOut(duration: 0.4), value: notifications.activeNotification != nil)
+                    .opacity(notificationInterplay && banners.active != nil ? 0.15 : 1)
+                    .animation(.easeInOut(duration: 0.4), value: banners.active != nil)
                 }
             }
         }

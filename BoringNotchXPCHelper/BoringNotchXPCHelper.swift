@@ -178,6 +178,62 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(NSNumber(value: active))
     }
 
+    @objc func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            reply(Self.readBluetoothBattery(deviceNamed: name))
+        }
+    }
+
+    private static func readBluetoothBattery(deviceNamed name: String) -> [String: NSNumber]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        process.arguments = ["SPBluetoothDataType", "-json"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+
+        // Don't let a stuck profiler hold the connection forever.
+        let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 8, execute: watchdog)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        watchdog.cancel()
+
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let sections = root["SPBluetoothDataType"] as? [[String: Any]] else { return nil }
+
+        func normalized(_ value: String) -> String {
+            value.unicodeScalars
+                .filter { CharacterSet.alphanumerics.contains($0) }
+                .map { Character($0) }
+                .reduce(into: "") { $0.append($1) }
+                .lowercased()
+        }
+        let target = normalized(name)
+        func percent(_ value: Any?) -> NSNumber? {
+            if let number = value as? NSNumber { return number }
+            guard let text = value as? String else { return nil }
+            let digits = text.filter(\.isNumber)
+            return Int(digits).map { NSNumber(value: $0) }
+        }
+
+        for section in sections {
+            for entry in section["device_connected"] as? [[String: Any]] ?? [] {
+                for (deviceName, rawInfo) in entry where normalized(deviceName) == target {
+                    guard let info = rawInfo as? [String: Any] else { continue }
+                    var levels: [String: NSNumber] = [:]
+                    if let v = percent(info["device_batteryLevelLeft"]) { levels["left"] = v }
+                    if let v = percent(info["device_batteryLevelRight"]) { levels["right"] = v }
+                    if let v = percent(info["device_batteryLevelCase"]) { levels["case"] = v }
+                    if let v = percent(info["device_batteryLevelMain"]) { levels["main"] = v }
+                    return levels
+                }
+            }
+        }
+        return nil
+    }
+
     @objc func setNotificationFilter(_ bundleIDs: [String], allApps: Bool) {
         DispatchQueue.main.async {
             Self.watcher.configureFilter(bundleIDs: Set(bundleIDs), allApps: allApps)

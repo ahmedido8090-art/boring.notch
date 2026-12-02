@@ -537,6 +537,8 @@ extension Defaults.Keys {
     static let notificationHideContentApps = Key<Set<String>>("notificationHideContentApps", default: [])
     static let notificationHideWhenMirroring = Key<Bool>("notificationHideWhenMirroring", default: true)
     static let notificationFocusBehavior = Key<NotificationFocusBehavior>("notificationFocusBehavior", default: .quiet)
+    /// Banner when AirPods, speakers or a headset connect or disconnect.
+    static let deviceBanners = Key<Bool>("deviceBanners", default: true)
     static let notificationMusicInterplay = Key<Bool>("notificationMusicInterplay", default: true)
     static let notificationsFromAllApps = Key<Bool>("notificationsFromAllApps", default: false)
     static let notificationAllowedApps = Key<Set<String>>(

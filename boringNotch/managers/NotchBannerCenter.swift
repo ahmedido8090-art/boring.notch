@@ -1,0 +1,266 @@
+//
+//  NotchBannerCenter.swift
+//  boringNotch
+//
+//  The one place that decides what drops out of the notch. Every banner
+//  (a system notification, a device connecting…) is submitted here and the
+//  center alone owns what is on screen, what waits, and for how long, so the
+//  rest of the notch (visualizer, lyrics) asks one question — "is a banner
+//  showing?" — instead of knowing about each source.
+//
+//  Rules:
+//  • One banner at a time. A banner never interrupts one of equal or higher
+//    priority; it waits its turn (FIFO inside a priority, higher first).
+//  • A strictly higher priority interrupts. Informational banners that are
+//    pre-empted are dropped (stale by the time they'd return); ones marked
+//    `requeueIfPreempted` (messages) go back to the front of the queue.
+//  • Same id = update in place (a device's battery arriving, a re-delivered
+//    notification), never a second banner.
+//  • Backlog shortens the on-screen time so a burst clears quickly, but a
+//    banner is always readable for `minimumVisible` first.
+//  • Hovering holds the countdown; leaving resumes it.
+//  • After a banner leaves, the next one waits for the retract animation.
+//
+
+import Combine
+import Defaults
+import Foundation
+
+struct DeviceBanner: Equatable {
+    enum Event: Equatable { case connected, disconnected }
+
+    struct Battery: Equatable {
+        var left: Int?
+        var right: Int?
+        var caseLevel: Int?
+        var main: Int?
+
+        var isEmpty: Bool { left == nil && right == nil && caseLevel == nil && main == nil }
+    }
+
+    let event: Event
+    let name: String
+    /// SF Symbol for the device.
+    let symbol: String
+    /// Where the sound went (disconnects only).
+    let fallbackOutput: String?
+    var battery: Battery
+}
+
+struct NotchBanner: Identifiable, Equatable {
+    enum Content: Equatable {
+        case notification(SystemNotification)
+        case device(DeviceBanner)
+    }
+
+    enum Priority: Int, Comparable {
+        /// Pure information that is stale quickly (a device went away).
+        case low = 0
+        /// Messages and device arrivals.
+        case normal = 1
+        case high = 2
+
+        static func < (lhs: Priority, rhs: Priority) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
+    let id: String
+    var content: Content
+    let priority: Priority
+    /// nil = the user's notification display duration.
+    let duration: TimeInterval?
+    /// Text replaced by a placeholder until hover.
+    var hidden = false
+    /// No sound or haptic when it lands.
+    var silent = false
+    let requeueIfPreempted: Bool
+    let submittedAt = Date()
+
+    var notification: SystemNotification? {
+        if case .notification(let n) = content { return n }
+        return nil
+    }
+
+    var isDevice: Bool {
+        if case .device = content { return true }
+        return false
+    }
+}
+
+@MainActor
+final class NotchBannerCenter: ObservableObject {
+    static let shared = NotchBannerCenter()
+
+    @Published private(set) var active: NotchBanner?
+    @Published private(set) var queue: [NotchBanner] = []
+
+    private let queueLimit = 5
+    private let minimumVisible: TimeInterval = 1.5
+    private let backlogVisible: TimeInterval = 3.0
+    /// The drop's retract animation (0.85s, scaled by the speed setting) plus
+    /// a beat, so the next banner never lands on one still folding away.
+    private var retractGap: TimeInterval {
+        0.95 / max(Defaults[.notificationAnimationSpeed], 0.25)
+    }
+    private let staleAfter: TimeInterval = 90
+
+    private var shownAt = Date()
+    private var isHeld = false
+    private var dismissTask: Task<Void, Never>?
+    private var promoteTask: Task<Void, Never>?
+    private var gapUntil = Date.distantPast
+
+    private init() {}
+
+    // MARK: Submitting
+
+    func submit(_ banner: NotchBanner) {
+        // Update in place.
+        if let current = active, current.id == banner.id {
+            var updated = banner
+            updated.hidden = current.hidden || banner.hidden
+            active = updated
+            if !isHeld { scheduleDismiss(after: remainingTime(for: updated, restart: true)) }
+            return
+        }
+        if let index = queue.firstIndex(where: { $0.id == banner.id }) {
+            queue[index] = banner
+            return
+        }
+
+        guard let current = active else {
+            if Date() < gapUntil {
+                enqueue(banner)
+                ensurePromotion()
+            } else {
+                show(banner)
+            }
+            return
+        }
+
+        if banner.priority > current.priority {
+            if current.requeueIfPreempted { queue.insert(current, at: 0) }
+            show(banner)
+            return
+        }
+
+        enqueue(banner)
+        // Backlog: don't keep the screen occupied longer than needed.
+        if !isHeld { scheduleDismiss(after: remainingTime(for: current, restart: false)) }
+    }
+
+    func contains(id: String) -> Bool {
+        active?.id == id || queue.contains { $0.id == id }
+    }
+
+    // MARK: Dismissing
+
+    func dismiss(id: String) {
+        if active?.id == id {
+            dismissActive()
+        } else {
+            queue.removeAll { $0.id == id }
+        }
+    }
+
+    func dismissActive() {
+        guard active != nil else { return }
+        dismissTask?.cancel()
+        dismissTask = nil
+        // The pointer that was holding it is no longer over anything.
+        isHeld = false
+        active = nil
+        gapUntil = Date().addingTimeInterval(retractGap)
+        if !queue.isEmpty { ensurePromotion() }
+    }
+
+    /// Opening the notch gives informational banners nowhere to live.
+    func dismissInformational() {
+        queue.removeAll { $0.isDevice }
+        if active?.isDevice == true { dismissActive() }
+    }
+
+    func clearNotifications() {
+        queue.removeAll { $0.notification != nil }
+        if active?.notification != nil { dismissActive() }
+    }
+
+    // MARK: Hover
+
+    func hold() {
+        isHeld = true
+        dismissTask?.cancel()
+        dismissTask = nil
+    }
+
+    func release(after delay: TimeInterval = 2) {
+        isHeld = false
+        guard let current = active else { return }
+        scheduleDismiss(after: delay, for: current.id)
+    }
+
+    /// Bring the next waiting notification to the front, sending the current
+    /// one to the back of the line (the stack's "next" control).
+    func rotate() {
+        guard isHeld, let next = queue.first(where: { $0.notification != nil }) else { return }
+        queue.removeAll { $0.id == next.id }
+        if let current = active { queue.append(current) }
+        show(next)
+    }
+
+    // MARK: Internals
+
+    private func enqueue(_ banner: NotchBanner) {
+        queue.append(banner)
+        queue.sort { lhs, rhs in
+            lhs.priority != rhs.priority ? lhs.priority > rhs.priority : lhs.submittedAt < rhs.submittedAt
+        }
+        while queue.count > queueLimit, let lowest = queue.last?.priority {
+            // Lose the oldest of the least important.
+            if let victim = queue.firstIndex(where: { $0.priority == lowest }) {
+                queue.remove(at: victim)
+            }
+        }
+    }
+
+    private func show(_ banner: NotchBanner) {
+        promoteTask?.cancel()
+        promoteTask = nil
+        shownAt = Date()
+        active = banner
+        if !isHeld {
+            scheduleDismiss(after: remainingTime(for: banner, restart: true), for: banner.id)
+        }
+    }
+
+    private func ensurePromotion() {
+        guard promoteTask == nil else { return }
+        let wait = max(0.05, gapUntil.timeIntervalSinceNow)
+        promoteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.promoteTask = nil
+            guard self.active == nil else { return }
+            self.queue.removeAll { Date().timeIntervalSince($0.submittedAt) > self.staleAfter }
+            guard !self.queue.isEmpty else { return }
+            self.show(self.queue.removeFirst())
+        }
+    }
+
+    /// Seconds the active banner should still stay on screen.
+    private func remainingTime(for banner: NotchBanner, restart: Bool) -> TimeInterval {
+        let full = banner.duration ?? Defaults[.notificationDisplayDuration]
+        let elapsed = restart ? 0 : Date().timeIntervalSince(shownAt)
+        let total = max(queue.isEmpty ? full : min(full, backlogVisible), minimumVisible)
+        return max(total - elapsed, 0.2)
+    }
+
+    private func scheduleDismiss(after delay: TimeInterval, for id: String? = nil) {
+        let token = id ?? active?.id
+        dismissTask?.cancel()
+        dismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.active?.id == token else { return }
+            self.dismissActive()
+        }
+    }
+}

@@ -22,6 +22,7 @@ struct ContentView: View {
     @ObservedObject var brightnessManager = BrightnessManager.shared
     @ObservedObject var volumeManager = VolumeManager.shared
     @ObservedObject var notificationManager = SystemNotificationManager.shared
+    @ObservedObject var bannerCenter = NotchBannerCenter.shared
     /// Which entry of the closed-notch activity stack is on top.
     @State private var activityIndex: Int = 0
     @State private var hoverTask: Task<Void, Never>?
@@ -328,7 +329,7 @@ struct ContentView: View {
                     }
                     .animation(.easeInOut(duration: 0.25), value: showBarsVisualizer)
                     .overlay(alignment: .bottom) {
-                        if Defaults[.notificationDrop] && vm.notchState == .closed {
+                        if vm.notchState == .closed {
                             let clearance = showBarsVisualizer ? NotchBarsVisualizer.totalHeight : 0
                             NotificationDropHost(clearance: clearance)
                                 .environmentObject(vm)
@@ -380,6 +381,12 @@ struct ContentView: View {
                     // pointing past the end.
                     .onChange(of: liveActivities.count) { _, count in
                         if activityIndex >= count { activityIndex = max(count - 1, 0) }
+                    }
+                    // Opening the notch leaves informational banners (a device
+                    // connecting) nowhere to live; notifications move into
+                    // the reply view instead.
+                    .onChange(of: vm.notchState) { _, state in
+                        if state == .open { bannerCenter.dismissInformational() }
                     }
                     .onChange(of: vm.isPopoverActive) { _, _ in
                         scheduleCloseIfNotHovering(overNotch: vm)
@@ -868,8 +875,8 @@ extension ContentView {
             // minimumHoverDuration plus an animation, and a notification
             // near the end of its life would expire during that — so it
             // vanished exactly as the notch opened around it.
-            if notificationManager.activeNotification != nil {
-                notificationManager.holdActive()
+            if bannerCenter.active != nil {
+                bannerCenter.hold()
             }
 
             if vm.notchState == .closed && Defaults[.enableHaptics] {

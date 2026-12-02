@@ -62,6 +62,10 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func setNotificationFilter(_ bundleIDs: [String], allApps: Bool)
     /// nil when macOS' Focus database can't be read (no Full Disk Access).
     func focusModeActive(with reply: @escaping (NSNumber?) -> Void)
+    /// Battery levels (0–100) of a connected Bluetooth device, keyed
+    /// "left", "right", "case" or "main". Empty when the device reports none;
+    /// nil when it isn't connected or the lookup failed.
+    func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void)
 }
 
 @objc protocol BoringNotchXPCHelperDelegate {

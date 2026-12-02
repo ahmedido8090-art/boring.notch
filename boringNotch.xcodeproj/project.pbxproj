@@ -142,6 +142,9 @@
 		F1F2A0A100000000000000F1 /* AudioCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2A0A200000000000000F2 /* AudioCaptureManager.swift */; };
 		F1F2A0A300000000000000F3 /* NotchBarsVisualizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2A0A400000000000000F4 /* NotchBarsVisualizer.swift */; };
 		F38DE6482D8243E7008B5C6D /* BatteryActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F38DE6472D8243E2008B5C6D /* BatteryActivityManager.swift */; };
+		AA01NBC12E7A0001 /* NotchBannerCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01NBC22E7A0001 /* NotchBannerCenter.swift */; };
+		AA01DCM12E7A0001 /* DeviceConnectionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */; };
+		AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DBC22E7A0001 /* DeviceBannerContent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -315,6 +318,9 @@
 		F1F2A0A200000000000000F2 /* AudioCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureManager.swift; sourceTree = "<group>"; };
 		F1F2A0A400000000000000F4 /* NotchBarsVisualizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBarsVisualizer.swift; sourceTree = "<group>"; };
 		F38DE6472D8243E2008B5C6D /* BatteryActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryActivityManager.swift; sourceTree = "<group>"; };
+		AA01NBC22E7A0001 /* NotchBannerCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBannerCenter.swift; sourceTree = "<group>"; };
+		AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionMonitor.swift; sourceTree = "<group>"; };
+		AA01DBC22E7A0001 /* DeviceBannerContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBannerContent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -587,6 +593,8 @@
 				112FB7342CCF16F70015238C /* NotchSpaceManager.swift */,
 				EAB1C3E8B149445A9E57C6AF /* NotchWindowManager.swift */,
 				AA01SNM22E7A0001 /* SystemNotificationManager.swift */,
+				AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */,
+				AA01NBC22E7A0001 /* NotchBannerCenter.swift */,
 				AA02CAM22E7A0001 /* ContactAvatarManager.swift */,
 				147163992C5D35FF0068B555 /* MusicManager.swift */,
 				AA07ARM22E7A0001 /* AudioRouteManager.swift */,
@@ -777,6 +785,7 @@
 				AA01NLA22E7A0001 /* NotificationLiveActivity.swift */,
 				AA01NDR22E7A0001 /* NotificationDrop.swift */,
 				AA01NEX22E7A0001 /* NotificationExtras.swift */,
+				AA01DBC22E7A0001 /* DeviceBannerContent.swift */,
 				AA06CHV22E7A0001 /* CompactHomeView.swift */,
 				AA04LAS22E7A0001 /* LiveActivityStack.swift */,
 				1194E8862EA6DDA7009C82D6 /* BoringNotchSkyLightWindow.swift */,
@@ -1030,9 +1039,12 @@
 				5917FD112E57891600E87F1C /* MediaKeyInterceptor.swift in Sources */,
 				149E0B9A2C737D40006418B1 /* WebcamView.swift in Sources */,
 				AA01SNM12E7A0001 /* SystemNotificationManager.swift in Sources */,
+				AA01DCM12E7A0001 /* DeviceConnectionMonitor.swift in Sources */,
+				AA01NBC12E7A0001 /* NotchBannerCenter.swift in Sources */,
 				AA01NLA12E7A0001 /* NotificationLiveActivity.swift in Sources */,
 				AA01NDR12E7A0001 /* NotificationDrop.swift in Sources */,
 				AA01NEX12E7A0001 /* NotificationExtras.swift in Sources */,
+				AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */,
 				AA06CHV12E7A0001 /* CompactHomeView.swift in Sources */,
 				AA04LAS12E7A0001 /* LiveActivityStack.swift in Sources */,
 				AA02CAM12E7A0001 /* ContactAvatarManager.swift in Sources */,

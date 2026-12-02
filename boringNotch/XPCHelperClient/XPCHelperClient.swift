@@ -427,6 +427,19 @@ extension XPCHelperClient {
         }
     }
 
+    /// nil = not connected / lookup failed; empty = connected, no battery info.
+    nonisolated func bluetoothBattery(forDeviceNamed name: String) async -> [String: Int]? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let value: [String: NSNumber]? = try await service.withContinuation { service, continuation in
+                service.bluetoothBattery(forDeviceNamed: name) { continuation.resume(returning: $0) }
+            }
+            return value?.mapValues(\.intValue)
+        } catch {
+            return nil
+        }
+    }
+
     nonisolated func startNotificationWatching() async -> Bool {
         do {
             let service = await MainActor.run { ensureRemoteService() }

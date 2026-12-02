@@ -20,23 +20,30 @@ struct SystemNotification: Identifiable, Equatable {
 final class SystemNotificationManager: ObservableObject {
     static let shared = SystemNotificationManager()
 
+    /// Mirrors the banner center's active notification (device banners are not
+    /// notifications and never appear here).
     @Published private(set) var activeNotification: SystemNotification?
     @Published private(set) var queuedNotifications: [SystemNotification] = []
-    /// Text should be replaced by a placeholder until the user hovers.
-    @Published private(set) var activeIsHidden = false
-    /// No sound or haptic for the active notification (a Focus is on).
-    @Published private(set) var activeIsSilent = false
     /// nil until the helper has been able to read the Focus state.
     @Published private(set) var isFocused: Bool?
     private var focusTask: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
 
-    private let queueLimit = 5
-    private var displayDuration: TimeInterval { Defaults[.notificationDisplayDuration] }
-    private var dismissTask: Task<Void, Never>?
+    private let center = NotchBannerCenter.shared
     private var notificationObserver: NSObjectProtocol?
-    private var isUserPresent = false
 
     private init() {
+        center.$active
+            .map { $0?.notification }
+            .removeDuplicates()
+            .sink { [weak self] in self?.activeNotification = $0 }
+            .store(in: &cancellables)
+        center.$queue
+            .map { $0.compactMap(\.notification) }
+            .removeDuplicates()
+            .sink { [weak self] in self?.queuedNotifications = $0 }
+            .store(in: &cancellables)
+
         notificationObserver = NotificationCenter.default.addObserver(
             forName: .systemNotificationDidAppear, object: nil, queue: .main
         ) { [weak self] note in
@@ -96,49 +103,24 @@ final class SystemNotificationManager: ObservableObject {
         focusTask?.cancel()
         focusTask = nil
         XPCHelperClient.shared.stopNotificationWatching()
-        queuedNotifications.removeAll()
-        isUserPresent = false
-        dismissActive()
+        center.clearNotifications()
     }
 
-    func holdActive() {
-        isUserPresent = true
-        dismissTask?.cancel()
-        dismissTask = nil
-    }
+    func holdActive() { center.hold() }
 
-    func resumeDismiss(after delay: TimeInterval = 2) {
-        isUserPresent = false
-        queuedNotifications.removeAll()
-        guard let notification = activeNotification else { return }
-        dismissTask?.cancel()
-        dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            await self?.dismissActive(token: notification.id)
-        }
-    }
+    func resumeDismiss(after delay: TimeInterval = 2) { center.release(after: delay) }
 
     func dismissActive(token: String? = nil) {
-        guard token == nil || activeNotification?.id == token else { return }
-        dismissTask?.cancel()
-        dismissTask = nil
-        activeNotification = nil
-        if isUserPresent {
-            promoteNext()
-        } else {
-            queuedNotifications.removeAll()
+        if let token {
+            center.dismiss(id: Self.bannerID(for: token))
+        } else if activeNotification != nil {
+            center.dismissActive()
         }
     }
 
-    func showNextQueued() {
-        guard isUserPresent, let next = queuedNotifications.first else { return }
-        if let activeNotification {
-            queuedNotifications.append(activeNotification)
-        }
-        queuedNotifications.removeFirst()
-        show(next)
-    }
+    func showNextQueued() { center.rotate() }
+
+    nonisolated static func bannerID(for token: String) -> String { "notification:\(token)" }
 
     func open(_ notification: SystemNotification) async -> Bool {
         let workspace = NSWorkspace.shared
@@ -197,44 +179,25 @@ final class SystemNotificationManager: ObservableObject {
         )
         guard isAllowed(notification) else { return }
         if isFocused == true, Defaults[.notificationFocusBehavior] == .hide { return }
-        guard activeNotification == nil else {
-            guard isUserPresent else {
-                show(notification)
-                return
-            }
-            guard !queuedNotifications.contains(where: { $0.id == notification.id }) else { return }
-            queuedNotifications.append(notification)
-            if queuedNotifications.count > queueLimit {
-                queuedNotifications.removeFirst()
-            }
-            return
-        }
         show(notification)
     }
 
     private func show(_ notification: SystemNotification) {
-        dismissTask?.cancel()
         let focusQuiet = isFocused == true && Defaults[.notificationFocusBehavior] == .quiet
-        activeIsSilent = focusQuiet
-        activeIsHidden = focusQuiet
+        let hidden = focusQuiet
             || Defaults[.notificationHideAllContent]
             || (notification.bundleID.map { Defaults[.notificationHideContentApps].contains($0) } ?? false)
             || (Defaults[.notificationHideWhenMirroring] && DisplayMirroring.isActive)
-        activeNotification = notification
-        scheduleDismiss(for: notification.id)
-    }
-
-    private func scheduleDismiss(for token: String) {
-        dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(self?.displayDuration ?? 6))
-            guard !Task.isCancelled else { return }
-            await self?.dismissActive(token: token)
-        }
-    }
-
-    private func promoteNext() {
-        guard activeNotification == nil, !queuedNotifications.isEmpty else { return }
-        show(queuedNotifications.removeFirst())
+        var banner = NotchBanner(
+            id: Self.bannerID(for: notification.id),
+            content: .notification(notification),
+            priority: .normal,
+            duration: nil,
+            requeueIfPreempted: true
+        )
+        banner.hidden = hidden
+        banner.silent = focusQuiet
+        center.submit(banner)
     }
 
     func updateFilter() {

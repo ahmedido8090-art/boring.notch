@@ -2,7 +2,7 @@
 //  NotificationDrop.swift
 //  boringNotch
 //
-//  Samsung-style notification: a blob of the notch's own black bulges out of
+//  Samsung-style banner (notification or device): a blob of the notch's own black bulges out of
 //  the bottom edge like a water drop, pinches off into a pill, wobbles, and
 //  then shows the notification. Dismissal sucks it back up into the notch.
 //
@@ -69,30 +69,38 @@ private struct GooDrop: View, Animatable {
     }
 }
 
-/// Mounted whenever the notch is closed; owns the drop's lifetime so it can
-/// play the retract animation after the manager has already cleared the
-/// active notification.
+/// Mounted whenever the notch is closed; renders whatever banner the
+/// NotchBannerCenter has on top and owns the drop's lifetime so it can play
+/// the retract animation after the center has already cleared the banner.
 struct NotificationDropHost: View {
     @EnvironmentObject private var vm: BoringViewModel
+    @ObservedObject private var center = NotchBannerCenter.shared
     @ObservedObject private var manager = SystemNotificationManager.shared
     @Default(.notificationAnimationSpeed) private var speed
     @Default(.notificationTint) private var tintEnabled
     @Default(.notificationSound) private var soundEnabled
     @Default(.notificationHaptic) private var hapticEnabled
     @Default(.notificationMusicInterplay) private var musicInterplay
+    @Default(.notificationDrop) private var dropForNotifications
 
-    @State private var displayed: SystemNotification?
+    @State private var displayed: NotchBanner?
     @State private var progress: CGFloat = 0
     @State private var contentVisible = false
+    @State private var retracting = false
     @State private var removeTask: Task<Void, Never>?
     @State private var landTask: Task<Void, Never>?
     @State private var tint: Color?
-    @State private var hidden = false
     @State private var revealed = false
+    @State private var hoveringPill = false
+    /// Raw upward travel of a dismiss swipe, in points.
+    @State private var swipeRaw: CGFloat = 0
 
     static let pillSize = CGSize(width: 340, height: 68)
     /// Breathing room between the notch and the pill.
     static let baseGap: CGFloat = 17
+    /// Upward travel that dismisses on release / immediately.
+    private static let swipeRelease: CGFloat = 36
+    private static let swipeCommit: CGFloat = 64
     /// Distance from the notch edge to the pill; `clearance` is whatever else
     /// hangs under the notch (the visualizer bars) that the pill must clear.
     let clearance: CGFloat
@@ -103,29 +111,39 @@ struct NotificationDropHost: View {
     /// Scales a duration by the user's speed setting.
     private func t(_ seconds: Double) -> Double { seconds / max(speed, 0.25) }
 
+    /// 0…1 — how far a dismiss swipe has pulled the pill toward the notch.
+    private var pull: CGFloat { min(swipeRaw / Self.swipeRelease, 1) }
+
+    /// Notifications only drop when the drop style is on; device banners
+    /// always do (they have no other presentation).
+    private var wanted: NotchBanner? {
+        guard let banner = center.active else { return nil }
+        return banner.isDevice || dropForNotifications ? banner : nil
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
-            if let notification = displayed {
+            if let banner = displayed {
                 if tintEnabled, let tint {
                     // Soft glow in the app's colour, behind the liquid.
                     RoundedRectangle(cornerRadius: 30)
                         .fill(tint)
                         .frame(width: Self.pillSize.width - 20, height: Self.pillSize.height - 16)
                         .blur(radius: 18)
-                        .opacity(0.45 * Double(min(max(progress, 0), 1)))
+                        .opacity(0.45 * Double(min(max(progress, 0), 1)) * Double(1 - pull))
                         .offset(y: gap + 8)
                         .allowsHitTesting(false)
                 }
 
                 GooDrop(
-                    progress: progress,
+                    progress: progress * (1 - 0.18 * pull),
                     pillSize: Self.pillSize,
                     anchorWidth: max(40, vm.closedNotchSize.width - 20),
                     gap: gap
                 )
                 .allowsHitTesting(false)
 
-                pillContent(notification)
+                pillContent(banner)
                     .frame(width: Self.pillSize.width, height: Self.pillSize.height)
                     .background {
                         if tintEnabled, let tint {
@@ -133,39 +151,57 @@ struct NotificationDropHost: View {
                                 .stroke(tint.opacity(0.6), lineWidth: 1.2)
                         }
                     }
-                    .scaleEffect(contentVisible ? 1 : 0.85, anchor: .top)
-                    .opacity(contentVisible ? 1 : 0)
-                    .offset(y: gap)
+                    .scaleEffect(contentVisible ? 1 - 0.1 * pull : 0.85, anchor: .top)
+                    .opacity(contentVisible ? 1 - 0.6 * Double(pull) : 0)
+                    .offset(y: gap - 5 * pull)
                     .contentShape(RoundedRectangle(cornerRadius: 30))
-                    .onTapGesture { open(notification) }
+                    .onTapGesture { activate(banner) }
                     .onHover { inside in
+                        hoveringPill = inside
                         if inside {
-                            manager.holdActive()
-                            if hidden { withAnimation(.easeOut(duration: 0.25)) { revealed = true } }
+                            center.hold()
+                            if banner.hidden { withAnimation(.easeOut(duration: 0.25)) { revealed = true } }
                         } else {
-                            manager.resumeDismiss(after: 1.5)
+                            center.release(after: 1.5)
                         }
                     }
+                    // Swipe up (mouse drag) or two-finger swipe up (trackpad)
+                    // to put it away.
                     .gesture(
-                        DragGesture(minimumDistance: 8).onEnded { value in
-                            if value.translation.height < -16 {
-                                manager.dismissActive(token: notification.id)
-                            }
-                        }
+                        DragGesture(minimumDistance: 6)
+                            .onChanged { swipeChanged(max(0, -$0.translation.height)) }
+                            .onEnded { _ in swipeEnded() }
                     )
+                    .scrollPanGesture(direction: .up, threshold: 2) { travel, phase in
+                        guard hoveringPill else {
+                            if phase == .ended { swipeEnded() }
+                            return
+                        }
+                        if phase == .ended { swipeEnded() } else { swipeChanged(travel) }
+                    }
             }
         }
         .frame(width: Self.pillSize.width + 60, height: Self.reservedHeight(clearance: clearance), alignment: .top)
-        .onChange(of: manager.activeNotification) { _, new in
+        .onChange(of: wanted) { _, new in
             if let new { present(new) } else { retract() }
         }
         .onAppear {
-            if let current = manager.activeNotification { present(current) }
+            if let current = wanted { present(current) }
         }
     }
 
     @ViewBuilder
-    private func pillContent(_ n: SystemNotification) -> some View {
+    private func pillContent(_ banner: NotchBanner) -> some View {
+        switch banner.content {
+        case .notification(let n):
+            notificationContent(n, hidden: banner.hidden)
+        case .device(let device):
+            DeviceBannerContent(device: device)
+        }
+    }
+
+    @ViewBuilder
+    private func notificationContent(_ n: SystemNotification, hidden: Bool) -> some View {
         let showText = !hidden || revealed
         HStack(spacing: 11) {
             NotificationSourceIcon(bundleID: n.bundleID, size: 38)
@@ -201,17 +237,56 @@ struct NotificationDropHost: View {
         .padding(.horizontal, 20)
     }
 
-    private func present(_ notification: SystemNotification) {
+    // MARK: Swipe to dismiss
+
+    private func swipeChanged(_ raw: CGFloat) {
+        guard displayed != nil, !retracting else { return }
+        let wasBelow = swipeRaw < Self.swipeRelease
+        swipeRaw = raw
+        if wasBelow, raw >= Self.swipeRelease, hapticEnabled {
+            // Felt once when the swipe is far enough to count.
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        if raw >= Self.swipeCommit { commitSwipe() }
+    }
+
+    private func swipeEnded() {
+        guard swipeRaw > 0 else { return }
+        if swipeRaw >= Self.swipeRelease {
+            commitSwipe()
+        } else {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { swipeRaw = 0 }
+        }
+    }
+
+    private func commitSwipe() {
+        guard let banner = displayed, !retracting else { return }
+        center.dismiss(id: banner.id)
+    }
+
+    // MARK: Lifecycle
+
+    private func present(_ banner: NotchBanner) {
         removeTask?.cancel()
         landTask?.cancel()
-        let isNew = displayed == nil
-        displayed = notification
-        hidden = manager.activeIsHidden
+        let sameBanner = displayed?.id == banner.id && !retracting
+        let isNew = displayed == nil || retracting
+        retracting = false
+        displayed = banner
+
+        // Updated in place (a battery level arriving): swap the content, no
+        // re-drop, no second haptic.
+        if sameBanner { return }
+
         revealed = false
+        swipeRaw = 0
         tint = nil
-        Task {
-            let color = await NotificationTint.color(for: notification.bundleID)
-            withAnimation(.easeOut(duration: 0.3)) { tint = color }
+        if let bundleID = banner.notification?.bundleID {
+            Task {
+                let color = await NotificationTint.color(for: bundleID)
+                guard displayed?.id == banner.id else { return }
+                withAnimation(.easeOut(duration: 0.3)) { tint = color }
+            }
         }
         if isNew {
             progress = 0
@@ -227,7 +302,7 @@ struct NotificationDropHost: View {
             withAnimation(.spring(response: t(0.55), dampingFraction: 0.6).delay(t(0.16))) { progress = 1 }
         }
         // The moment the blob reaches full size: haptic, sound, music kick.
-        let silent = manager.activeIsSilent
+        let silent = banner.silent
         landTask = Task {
             try? await Task.sleep(for: .seconds(isNew ? t(0.38) : t(0.1)))
             guard !Task.isCancelled else { return }
@@ -245,7 +320,9 @@ struct NotificationDropHost: View {
     }
 
     private func retract() {
+        guard displayed != nil else { return }
         landTask?.cancel()
+        retracting = true
         withAnimation(.easeOut(duration: t(0.22))) { contentVisible = false }
         withAnimation(.timingCurve(0.5, 0, 0.9, 0.4, duration: t(0.65)).delay(t(0.12))) { progress = 0 }
         removeTask?.cancel()
@@ -253,13 +330,20 @@ struct NotificationDropHost: View {
             try? await Task.sleep(for: .seconds(t(0.85)))
             guard !Task.isCancelled else { return }
             displayed = nil
+            retracting = false
+            swipeRaw = 0
+            hoveringPill = false
         }
     }
 
-    private func open(_ notification: SystemNotification) {
+    private func activate(_ banner: NotchBanner) {
+        guard let notification = banner.notification else {
+            center.dismiss(id: banner.id)
+            return
+        }
         Task {
             guard await manager.open(notification) else { return }
-            manager.dismissActive(token: notification.id)
+            center.dismiss(id: banner.id)
         }
     }
 }
