@@ -75,6 +75,14 @@ final class NotificationWatcher {
     private var parkedWindowByToken: [String: Int] = [:]
     private var parkedWindows: [Int: (window: AXUIElement, origin: CGPoint)] = [:]
     private var bundleIDCache: [String: String] = [:]
+    private var wantsRunning = false
+    private var attachedPID: pid_t?
+    private var healthTimer: Timer?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var pendingRestores: [Int: DispatchWorkItem] = [:]
+    /// Keep a parked window hidden briefly: macOS reuses the same banner
+    /// window, so restoring instantly lets the next banner flash natively.
+    private let restoreDelay: TimeInterval = 1.0
 
     var isRunning: Bool { appElement != nil }
 
@@ -85,6 +93,19 @@ final class NotificationWatcher {
 
     @discardableResult
     func start() -> Bool {
+        wantsRunning = true
+        installHealthMonitoring()
+        return attach()
+    }
+
+    func stop() {
+        wantsRunning = false
+        removeHealthMonitoring()
+        detach()
+    }
+
+    @discardableResult
+    private func attach() -> Bool {
         guard AXIsProcessTrusted(), !isRunning,
               let application = NSRunningApplication.runningApplications(
                 withBundleIdentifier: notificationCenterBundleID
@@ -97,13 +118,14 @@ final class NotificationWatcher {
             appElement = nil
             return false
         }
+        attachedPID = application.processIdentifier
 
         refreshObservedWindows()
         scan()
         return true
     }
 
-    func stop() {
+    private func detach() {
         settleWorkItem?.cancel()
         settleWorkItem = nil
         if let observer = axObserver {
@@ -123,6 +145,52 @@ final class NotificationWatcher {
         liveTokens.removeAll()
         restoreAllWindows()
         appElement = nil
+        attachedPID = nil
+    }
+
+    // MARK: - Staying attached to Notification Center
+
+    /// notificationcenterui gets relaunched (sleep, Focus changes, crashes).
+    /// The AX observer is bound to one pid, so without this the watcher goes
+    /// deaf and only the native banner is ever shown.
+    private func installHealthMonitoring() {
+        guard healthTimer == nil else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == notificationCenterBundleID else { return }
+                // Give the new process a moment to build its window tree.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.healthCheck() }
+            })
+        }
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.healthCheck() }
+        RunLoop.main.add(timer, forMode: .common)
+        healthTimer = timer
+    }
+
+    private func removeHealthMonitoring() {
+        healthTimer?.invalidate()
+        healthTimer = nil
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceObservers.removeAll()
+    }
+
+    private func healthCheck() {
+        guard wantsRunning else { return }
+        let current = NSRunningApplication.runningApplications(
+            withBundleIdentifier: notificationCenterBundleID
+        ).first { !$0.isTerminated }
+        if isRunning, current?.processIdentifier != attachedPID {
+            NSLog("[boringNotch] Notification Center restarted — re-attaching")
+            detach()
+        }
+        if !isRunning, current != nil, attach() {
+            NSLog("[boringNotch] re-attached to Notification Center (pid \(attachedPID ?? 0))")
+        }
     }
 
     private func addObserverNotifications(to element: AXUIElement) -> Bool {
@@ -270,9 +338,15 @@ final class NotificationWatcher {
                     seen.insert(token)
                     guard !liveTokens.contains(token) else { continue }
 
+                    // Hide first when every app is mirrored: reading the text
+                    // is slow enough for the native banner to be seen.
+                    let parkedEarly = mirrorAllApps && park(window, for: token)
                     let notification = capture(banner, token: token)
-                    guard mirrorAllApps || isAllowed(notification) else { continue }
-                    guard park(window, for: token) else {
+                    guard mirrorAllApps || isAllowed(notification) else {
+                        NSLog("[boringNotch] banner left native, app not allowed: \(notification.appName ?? "?") / \(notification.bundleID ?? "?")")
+                        continue
+                    }
+                    guard parkedEarly || park(window, for: token) else {
                         NSLog("[boringNotch] could not hide notification banner \(token)")
                         continue
                     }
@@ -303,7 +377,10 @@ final class NotificationWatcher {
         while let node = pending.popLast() {
             let element = node.element
             guard visited.insert(CFHash(element)).inserted else { continue }
-            guard visited.count <= maxAccessibilityNodes else { return .ignored }
+            guard visited.count <= maxAccessibilityNodes else {
+                NSLog("[boringNotch] banner left native, AX tree over \(maxAccessibilityNodes) nodes")
+                return .ignored
+            }
 
             let subrole = element.string(kAXSubroleAttribute)
             let identifier = element.string(kAXIdentifierAttribute)
@@ -361,6 +438,7 @@ final class NotificationWatcher {
                 return false
             }
         }
+        pendingRestores.removeValue(forKey: key)?.cancel()
         parkedWindowByToken[token] = key
         return true
     }
@@ -368,17 +446,32 @@ final class NotificationWatcher {
     private func restoreWindowIfUnused(_ token: String) {
         guard let key = parkedWindowByToken.removeValue(forKey: token),
               !parkedWindowByToken.values.contains(key),
-              let parked = parkedWindows.removeValue(forKey: key)
+              parkedWindows[key] != nil
         else { return }
-        var origin = parked.origin
+        pendingRestores[key]?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingRestores.removeValue(forKey: key)
+            guard !self.parkedWindowByToken.values.contains(key),
+                  let parked = self.parkedWindows.removeValue(forKey: key) else { return }
+            self.moveWindow(parked.window, to: parked.origin)
+        }
+        pendingRestores[key] = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay, execute: item)
+    }
+
+    private func moveWindow(_ window: AXUIElement, to point: CGPoint) {
+        var origin = point
         if let value = AXValueCreate(.cgPoint, &origin) {
-            AXUIElementSetAttributeValue(parked.window, kAXPositionAttribute as CFString, value)
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
         }
     }
 
     private func restoreAllWindows() {
-        for token in Array(parkedWindowByToken.keys) {
-            restoreWindowIfUnused(token)
+        pendingRestores.values.forEach { $0.cancel() }
+        pendingRestores.removeAll()
+        for parked in parkedWindows.values {
+            moveWindow(parked.window, to: parked.origin)
         }
         parkedWindowByToken.removeAll()
         parkedWindows.removeAll()
