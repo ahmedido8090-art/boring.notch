@@ -22,6 +22,7 @@
 //  • After a banner leaves, the next one waits for the retract animation.
 //
 
+import AppKit
 import Combine
 import Defaults
 import Foundation
@@ -107,6 +108,7 @@ final class NotchBannerCenter: ObservableObject {
     private var isHeld = false
     private var dismissTask: Task<Void, Never>?
     private var promoteTask: Task<Void, Never>?
+    private var holdWatchdog: Task<Void, Never>?
     private var gapUntil = Date.distantPast
 
     private init() {}
@@ -168,6 +170,8 @@ final class NotchBannerCenter: ObservableObject {
         dismissTask = nil
         // The pointer that was holding it is no longer over anything.
         isHeld = false
+        holdWatchdog?.cancel()
+        holdWatchdog = nil
         active = nil
         gapUntil = Date().addingTimeInterval(retractGap)
         if !queue.isEmpty { ensurePromotion() }
@@ -190,10 +194,44 @@ final class NotchBannerCenter: ObservableObject {
         isHeld = true
         dismissTask?.cancel()
         dismissTask = nil
+        startHoldWatchdog()
+    }
+
+    /// Hover enter/leave come from several views (notch, hit panel, live
+    /// activity) and a leave can be lost when one of them is torn down under
+    /// the pointer. A banner stuck "held" never expires and every later
+    /// notification queues behind it — so verify the pointer is really there.
+    private func startHoldWatchdog() {
+        guard holdWatchdog == nil else { return }
+        holdWatchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                guard self.isHeld else { break }
+                if !Self.pointerIsNearNotch() {
+                    self.holdWatchdog = nil
+                    self.release(after: 1)
+                    return
+                }
+            }
+            self?.holdWatchdog = nil
+        }
+    }
+
+    /// The notch, the dropped banner under it, and the open notch.
+    private static func pointerIsNearNotch() -> Bool {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.contains { screen in
+            let frame = screen.frame
+            let region = CGRect(x: frame.midX - 380, y: frame.maxY - 380, width: 760, height: 380)
+            return region.contains(pointer)
+        }
     }
 
     func release(after delay: TimeInterval = 2) {
         isHeld = false
+        holdWatchdog?.cancel()
+        holdWatchdog = nil
         guard let current = active else { return }
         scheduleDismiss(after: delay, for: current.id)
     }

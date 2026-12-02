@@ -454,6 +454,27 @@ extension XPCHelperClient {
         }
     }
 
+    /// False when the helper has no watcher bound to this connection, or can't
+    /// be reached at all — either way banners are not being mirrored.
+    nonisolated func notificationWatcherActive() async -> Bool {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.notificationWatcherActive { continuation.resume(returning: $0) }
+            }
+        } catch {
+            return false
+        }
+    }
+
+    /// Tell the helper what became of a mirrored banner (see the protocol).
+    nonisolated func acknowledgeNotification(token: String, shown: Bool) {
+        Task {
+            let service = await MainActor.run { ensureRemoteService() }
+            try? await service.withService { $0.acknowledgeNotification(token, shown: shown) }
+        }
+    }
+
     nonisolated func setNotificationFilter(bundleIDs: Set<String>, allApps: Bool) {
         Task {
             let service = await MainActor.run { ensureRemoteService() }

@@ -5,7 +5,9 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import os
 
+private let log = Logger(subsystem: "theboringteam.boringnotch.helper", category: "notifications")
 private let notificationCenterBundleID = "com.apple.notificationcenterui"
 private let orderedChildrenAttribute = "AXOrderedChildren"
 private let stackingIdentifierAttribute = "AXStackingIdentifier"
@@ -15,7 +17,13 @@ private let structuralIdentifiers: Set<String> = [
     "AXNotificationListItems",
     "widgets-overlay-view"
 ]
-private let settleDelay: TimeInterval = 0.15
+/// macOS builds a banner's accessibility tree over several run-loop turns, so
+/// one scan right after the window appears can see an empty shell. Re-scan a
+/// few times as it fills in.
+private let settleDelays: [TimeInterval] = [0.15, 0.4, 0.9]
+/// How long a banner may stay text-less before it is mirrored anyway.
+private let emptyContentGrace: TimeInterval = 1.5
+private let parkedOriginKey = "notificationBannerNativeOrigin"
 
 private extension AXUIElement {
     subscript(attribute: String) -> Any? {
@@ -60,16 +68,37 @@ final class NotificationWatcher {
         weak var watcher: NotificationWatcher?
     }
 
-    var onBanner: ((CapturedNotification) -> Void)?
+    var onBanner: ((CapturedNotification) -> Void)? 
 
     private var appElement: AXUIElement?
     private var axObserver: AXObserver?
     private var observerRunLoop: AXObserverRunLoop?
     private var observerContext: ObserverContext?
     private var scanScheduled = false
-    private var settleWorkItem: DispatchWorkItem?
+    private var settleWorkItems: [DispatchWorkItem] = []
     private var observedWindows: [CFHashCode: AXUIElement] = [:]
-    private var liveTokens = Set<String>()
+    /// Banner token → what it last said. The token alone can't tell a new
+    /// notification from the previous one when macOS reuses the element.
+    private struct LiveBanner {
+        var signature: String
+        var revision: Int
+    }
+    private var liveBanners: [String: LiveBanner] = [:]
+    private var emptySince: [String: Date] = [:]
+    /// Banners deliberately left native (app not allowed), by what they said.
+    /// Cleared when the filter changes so they get re-judged.
+    private var ignoredBanners: [String: String] = [:]
+    /// Banners handed to the app and hidden, waiting for its confirmation.
+    /// No confirmation (app hung, dead proxy, dropped message) means the
+    /// banner goes back to macOS: the rule is that a notification is never
+    /// hidden unless the app has actually taken it.
+    private struct PendingAck {
+        let base: String
+        let signature: String
+        let item: DispatchWorkItem
+    }
+    private var pendingAcks: [String: PendingAck] = [:]
+    private let ackTimeout: TimeInterval = 2.0
     private var allowedBundleIDs = Set<String>()
     private var mirrorAllApps = false
     private var parkedWindowByToken: [String: Int] = [:]
@@ -85,10 +114,14 @@ final class NotificationWatcher {
     private let restoreDelay: TimeInterval = 1.0
 
     var isRunning: Bool { appElement != nil }
+    /// True from `start()` until `stop()`, even while waiting for
+    /// Notification Center to (re)launch.
+    var isWanted: Bool { wantsRunning }
 
     func configureFilter(bundleIDs: Set<String>, allApps: Bool) {
         allowedBundleIDs = bundleIDs
         mirrorAllApps = allApps
+        ignoredBanners.removeAll()
     }
 
     @discardableResult
@@ -120,14 +153,15 @@ final class NotificationWatcher {
         }
         attachedPID = application.processIdentifier
 
+        rescueOrphanedWindows()
         refreshObservedWindows()
         scan()
         return true
     }
 
     private func detach() {
-        settleWorkItem?.cancel()
-        settleWorkItem = nil
+        settleWorkItems.forEach { $0.cancel() }
+        settleWorkItems.removeAll()
         if let observer = axObserver {
             if let appElement {
                 removeObserverNotifications(from: appElement, observer: observer)
@@ -142,7 +176,11 @@ final class NotificationWatcher {
         observerRunLoop = nil
         observerContext = nil
         scanScheduled = false
-        liveTokens.removeAll()
+        liveBanners.removeAll()
+        emptySince.removeAll()
+        ignoredBanners.removeAll()
+        pendingAcks.values.forEach { $0.item.cancel() }
+        pendingAcks.removeAll()
         restoreAllWindows()
         appElement = nil
         attachedPID = nil
@@ -165,7 +203,7 @@ final class NotificationWatcher {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.healthCheck() }
             })
         }
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.healthCheck() }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.healthCheck() }
         RunLoop.main.add(timer, forMode: .common)
         healthTimer = timer
     }
@@ -191,6 +229,9 @@ final class NotificationWatcher {
         if !isRunning, current != nil, attach() {
             NSLog("[boringNotch] re-attached to Notification Center (pid \(attachedPID ?? 0))")
         }
+        // Safety net: AX events can be dropped or arrive before the banner's
+        // contents exist, so never rely on them alone.
+        if isRunning { scan() }
     }
 
     private func addObserverNotifications(to element: AXUIElement) -> Bool {
@@ -300,18 +341,20 @@ final class NotificationWatcher {
         ) else { return }
 
         scheduleScan()
-        scheduleSettleScan()
+        scheduleSettleScans()
     }
 
-    private func scheduleSettleScan() {
-        guard settleWorkItem == nil else { return }
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.settleWorkItem = nil
-            self.scan()
+    private func scheduleSettleScans() {
+        guard settleWorkItems.isEmpty else { return }
+        for delay in settleDelays {
+            let item = DispatchWorkItem { [weak self] in self?.scan() }
+            settleWorkItems.append(item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
         }
-        settleWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay, execute: workItem)
+        let last = (settleDelays.last ?? 0) + 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + last) { [weak self] in
+            self?.settleWorkItems.removeAll()
+        }
     }
 
     private func scheduleScan() {
@@ -336,30 +379,116 @@ final class NotificationWatcher {
                 for banner in banners {
                     let token = token(for: banner)
                     seen.insert(token)
-                    guard !liveTokens.contains(token) else { continue }
+
+                    if ignoredBanners[token] != nil {
+                        // Left native on purpose; only a changed text re-judges it.
+                        let signature = Self.signature(of: collectText(in: banner))
+                        if signature == ignoredBanners[token] { continue }
+                        ignoredBanners.removeValue(forKey: token)
+                    }
+
+                    if var live = liveBanners[token] {
+                        // Same element — but macOS recycles banner elements,
+                        // so a changed text means a brand-new notification.
+                        let parts = collectText(in: banner)
+                        let signature = Self.signature(of: parts)
+                        guard !signature.isEmpty, signature != live.signature else { continue }
+                        live.signature = signature
+                        live.revision += 1
+                        liveBanners[token] = live
+                        let notification = captured(banner, token: "\(token)#\(live.revision)", parts: parts)
+                        guard mirrorAllApps || isAllowed(notification), park(window, for: token) else { continue }
+                        deliver(notification, base: token, signature: signature)
+                        continue
+                    }
 
                     // Hide first when every app is mirrored: reading the text
                     // is slow enough for the native banner to be seen.
                     let parkedEarly = mirrorAllApps && park(window, for: token)
-                    let notification = capture(banner, token: token)
+                    let parts = collectText(in: banner)
+                    let signature = Self.signature(of: parts)
+
+                    // An empty shell: the tree is still being built. Wait for
+                    // the next scan rather than mirroring a blank banner.
+                    if signature.isEmpty {
+                        let since = emptySince[token] ?? Date()
+                        emptySince[token] = since
+                        if Date().timeIntervalSince(since) < emptyContentGrace {
+                            if parkedEarly { restoreWindowIfUnused(token) }
+                            continue
+                        }
+                    }
+                    emptySince.removeValue(forKey: token)
+
+                    let notification = captured(banner, token: token, parts: parts)
                     guard mirrorAllApps || isAllowed(notification) else {
                         NSLog("[boringNotch] banner left native, app not allowed: \(notification.appName ?? "?") / \(notification.bundleID ?? "?")")
+                        ignoredBanners[token] = signature
                         continue
                     }
                     guard parkedEarly || park(window, for: token) else {
                         NSLog("[boringNotch] could not hide notification banner \(token)")
+                        liveBanners[token] = LiveBanner(signature: signature, revision: 0)
                         continue
                     }
 
-                    liveTokens.insert(token)
-                    onBanner?(notification)
+                    liveBanners[token] = LiveBanner(signature: signature, revision: 0)
+                    deliver(notification, base: token, signature: signature)
                 }
             }
 
-            let removed = liveTokens.subtracting(seen)
-            liveTokens.formIntersection(seen)
+            let removed = Set(liveBanners.keys).subtracting(seen)
+            for token in removed { liveBanners.removeValue(forKey: token) }
+            ignoredBanners = ignoredBanners.filter { seen.contains($0.key) }
+            emptySince = emptySince.filter { seen.contains($0.key) }
             removed.forEach(restoreWindowIfUnused)
         }
+    }
+
+    /// Sends a banner to the app and arms the fail-open timer.
+    private func deliver(_ notification: CapturedNotification, base: String, signature: String) {
+        guard let onBanner else {
+            log.error("no receiver for banner; leaving it native")
+            giveBack(base: base, signature: signature)
+            return
+        }
+        let emitted = notification.token
+        pendingAcks[emitted]?.item.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.pendingAcks.removeValue(forKey: emitted) != nil else { return }
+            log.error("app did not confirm banner within \(self.ackTimeout, privacy: .public)s; restoring native banner")
+            self.giveBack(base: base, signature: signature)
+        }
+        pendingAcks[emitted] = PendingAck(base: base, signature: signature, item: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + ackTimeout, execute: item)
+        log.info("banner mirrored, app=\(notification.appName ?? "?", privacy: .public)")
+        onBanner(notification)
+    }
+
+    /// The app's verdict on a banner: `shown == false` returns it to macOS now.
+    func acknowledge(token: String, shown: Bool) {
+        guard let pending = pendingAcks.removeValue(forKey: token) else { return }
+        pending.item.cancel()
+        if !shown {
+            log.info("app declined banner; restoring native banner")
+            giveBack(base: pending.base, signature: pending.signature)
+        }
+    }
+
+    /// Shows the native banner again and stops re-capturing it.
+    private func giveBack(base: String, signature: String) {
+        ignoredBanners[base] = signature
+        guard let key = parkedWindowByToken.removeValue(forKey: base),
+              !parkedWindowByToken.values.contains(key),
+              let parked = parkedWindows.removeValue(forKey: key) else { return }
+        pendingRestores.removeValue(forKey: key)?.cancel()
+        moveWindow(parked.window, to: parked.origin)
+    }
+
+    private static func signature(of parts: [String: String]) -> String {
+        [parts["title"], parts["subtitle"], parts["body"]]
+            .compactMap { $0 }
+            .joined(separator: "\u{1F}")
     }
 
     private enum WindowContents {
@@ -429,6 +558,9 @@ final class NotificationWatcher {
         let key = Int(bitPattern: CFHash(window))
         if parkedWindows[key] == nil {
             guard let origin = window.point(kAXPositionAttribute) else { return false }
+            if origin.x > -9000, origin.y > -9000 {
+                UserDefaults.standard.set([Double(origin.x), Double(origin.y)], forKey: parkedOriginKey)
+            }
             parkedWindows[key] = (window, origin)
             var hidden = CGPoint(x: -10000, y: -10000)
             guard let value = AXValueCreate(.cgPoint, &hidden),
@@ -467,6 +599,21 @@ final class NotificationWatcher {
         }
     }
 
+    /// If the helper died while a banner was parked, that Notification Center
+    /// window is still sitting off-screen and every native banner would be
+    /// invisible. Put such windows back where they last lived.
+    private func rescueOrphanedWindows() {
+        guard let appElement,
+              let saved = UserDefaults.standard.array(forKey: parkedOriginKey) as? [Double],
+              saved.count == 2 else { return }
+        for window in (appElement[kAXWindowsAttribute] as? [AXUIElement]) ?? [] {
+            guard let position = window.point(kAXPositionAttribute),
+                  position.x <= -9000, position.y <= -9000 else { continue }
+            NSLog("[boringNotch] restoring orphaned off-screen notification window")
+            moveWindow(window, to: CGPoint(x: saved[0], y: saved[1]))
+        }
+    }
+
     private func restoreAllWindows() {
         pendingRestores.values.forEach { $0.cancel() }
         pendingRestores.removeAll()
@@ -477,8 +624,11 @@ final class NotificationWatcher {
         parkedWindows.removeAll()
     }
 
-    private func capture(_ banner: AXUIElement, token: String) -> CapturedNotification {
-        let parts = collectText(in: banner)
+    private func captured(
+        _ banner: AXUIElement,
+        token: String,
+        parts: [String: String]
+    ) -> CapturedNotification {
         let description = (banner["AXAttributedDescription"] as? NSAttributedString)?.string
             ?? banner["AXAttributedDescription"] as? String
         let appName = description.flatMap { value in

@@ -22,6 +22,21 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     init(connection: NSXPCConnection) {
         self.connection = connection
         super.init()
+        // The watcher hides native banners and forwards them over *this*
+        // connection. If the app side goes away the callbacks would vanish
+        // into a dead proxy while banners stayed hidden, so give the banners
+        // back to macOS the moment the connection drops.
+        let lost: () -> Void = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, Self.watcherOwner == ObjectIdentifier(self) else { return }
+                NSLog("[boringNotch] app connection lost — releasing notification banners")
+                Self.watcherOwner = nil
+                Self.watcher.onBanner = nil
+                Self.watcher.stop()
+            }
+        }
+        connection.interruptionHandler = lost
+        connection.invalidationHandler = lost
     }
 
     override init() {
@@ -123,6 +138,8 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     // MARK: - Notification Center banners
 
     private static let watcher = NotificationWatcher()
+    /// The helper instance (one per connection) whose proxy receives banners.
+    private static var watcherOwner: ObjectIdentifier?
 
     @objc func startNotificationWatching(with reply: @escaping (Bool) -> Void) {
         // Capture the delegate for this connection before hopping queues —
@@ -144,6 +161,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
         DispatchQueue.main.async {
             let watcher = Self.watcher
+            Self.watcherOwner = ObjectIdentifier(self)
             watcher.onBanner = { notification in
                 delegate?.notificationDidAppear([
                     "token": notification.token,
@@ -161,7 +179,21 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     }
 
     @objc func stopNotificationWatching() {
-        DispatchQueue.main.async { Self.watcher.stop() }
+        DispatchQueue.main.async {
+            Self.watcherOwner = nil
+            Self.watcher.onBanner = nil
+            Self.watcher.stop()
+        }
+    }
+
+    @objc func acknowledgeNotification(_ token: String, shown: Bool) {
+        DispatchQueue.main.async { Self.watcher.acknowledge(token: token, shown: shown) }
+    }
+
+    @objc func notificationWatcherActive(with reply: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            reply(Self.watcherOwner == ObjectIdentifier(self) && Self.watcher.isWanted)
+        }
     }
 
     @objc func focusModeActive(with reply: @escaping (NSNumber?) -> Void) {

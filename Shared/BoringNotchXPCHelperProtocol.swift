@@ -59,6 +59,12 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func setLunarOSDHidden(_ hide: Bool, with reply: @escaping (Bool) -> Void)
     func startNotificationWatching(with reply: @escaping (Bool) -> Void)
     func stopNotificationWatching()
+    /// True while this connection owns a running watcher, i.e. banners the
+    /// helper hides are guaranteed a live route back to the app.
+    func notificationWatcherActive(with reply: @escaping (Bool) -> Void)
+    /// The app's verdict on a mirrored banner. Without one the helper puts
+    /// the native banner back; `shown == false` does so immediately.
+    func acknowledgeNotification(_ token: String, shown: Bool)
     func setNotificationFilter(_ bundleIDs: [String], allApps: Bool)
     /// nil when macOS' Focus database can't be read (no Full Disk Access).
     func focusModeActive(with reply: @escaping (NSNumber?) -> Void)

@@ -30,6 +30,18 @@ struct NotificationSettingsView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private var watcherStatusText: String {
+        guard notificationLiveActivity else { return "Off." }
+        guard notificationManager.accessibilityGranted else {
+            return "Not mirroring: macOS has no Accessibility permission for the helper. Native banners are shown instead. Re-enable it in System Settings → Privacy & Security → Accessibility (this resets whenever the app is re-signed, e.g. after an update or rebuild)."
+        }
+        guard notificationManager.watcherRunning else { return "Not watching yet — retrying automatically." }
+        if let last = notificationManager.lastMirroredAt {
+            return "Watching. Last notification mirrored \(last.formatted(.relative(presentation: .named)))."
+        }
+        return "Watching."
+    }
+
     var body: some View {
         Form {
             Section {
@@ -55,9 +67,12 @@ struct NotificationSettingsView: View {
                     SystemNotificationManager.shared.showTest()
                 }
             } footer: {
-                Text("Requires \(AccessibilityPermission.displayName). Only visible banners are mirrored.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(watcherStatusText)
+                    Text("Requires \(AccessibilityPermission.displayName). Only visible banners are mirrored. If the notch can't show a banner, the native one is left alone.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Section {

@@ -5,6 +5,9 @@
 import AppKit
 import Combine
 import Defaults
+import os
+
+private let log = Logger(subsystem: "theboringteam.boringnotch", category: "notifications")
 
 struct SystemNotification: Identifiable, Equatable {
     let id: String
@@ -27,6 +30,20 @@ final class SystemNotificationManager: ObservableObject {
     /// nil until the helper has been able to read the Focus state.
     @Published private(set) var isFocused: Bool?
     private var focusTask: Task<Void, Never>?
+    /// Whether the helper is currently mirroring banners (for Settings).
+    @Published private(set) var watcherRunning = false
+    /// False when macOS has withdrawn (or never given) the helper's
+    /// Accessibility trust — which also happens silently when the helper's
+    /// code signature changes, e.g. after a rebuild or update.
+    @Published private(set) var accessibilityGranted = true
+    @Published private(set) var lastMirroredAt: Date?
+    /// True between `start()` and `stop()`. While set, a supervisor keeps the
+    /// helper's watcher alive: the helper can be relaunched (crash, idle
+    /// exit, update) and then silently forgets it was ever asked to watch.
+    private var wantsWatching = false
+    private var supervisorTask: Task<Void, Never>?
+    private var isEnsuringWatcher = false
+    private var wakeObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
 
     private let center = NotchBannerCenter.shared
@@ -93,13 +110,71 @@ final class SystemNotificationManager: ObservableObject {
     }
 
     func start() async {
+        wantsWatching = true
         startFocusPolling()
-        guard await XPCHelperClient.shared.isAccessibilityAuthorized() else { return }
+        startSupervisor()
+        await ensureWatching()
+    }
+
+    /// Starts the helper's watcher if it isn't running for this connection.
+    private func ensureWatching() async {
+        guard wantsWatching, !isEnsuringWatcher else { return }
+        isEnsuringWatcher = true
+        defer { isEnsuringWatcher = false }
+
+        let trusted = await XPCHelperClient.shared.isAccessibilityAuthorized()
+        if accessibilityGranted != trusted {
+            log.notice("accessibility trust changed: \(trusted, privacy: .public)")
+            accessibilityGranted = trusted
+        }
+        guard trusted else {
+            watcherRunning = false
+            return
+        }
+        if await XPCHelperClient.shared.notificationWatcherActive() {
+            watcherRunning = true
+            return
+        }
+        guard wantsWatching else { return }
+        log.notice("watcher was not running; restarting")
         updateFilter()
-        _ = await XPCHelperClient.shared.startNotificationWatching()
+        let started = await XPCHelperClient.shared.startNotificationWatching()
+        watcherRunning = started
+        #if DEBUG
+        print("[notifications] (re)started watcher ->", started)
+        #endif
+    }
+
+    private func startSupervisor() {
+        guard supervisorTask == nil else { return }
+        supervisorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                await self?.ensureWatching()
+            }
+        }
+        // Notification Center is relaunched around sleep; don't wait for the
+        // next tick to be listening again.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                await self?.ensureWatching()
+            }
+        }
     }
 
     func stop() {
+        wantsWatching = false
+        watcherRunning = false
+        supervisorTask?.cancel()
+        supervisorTask = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         focusTask?.cancel()
         focusTask = nil
         XPCHelperClient.shared.stopNotificationWatching()
@@ -177,9 +252,34 @@ final class SystemNotificationManager: ObservableObject {
             body: nonEmpty(payload["body"]),
             receivedAt: Date()
         )
-        guard isAllowed(notification) else { return }
-        if isFocused == true, Defaults[.notificationFocusBehavior] == .hide { return }
+        // Every path answers the helper. It hides the native banner while it
+        // waits, so a banner we can't or won't show must say so and get the
+        // native one back; silence is treated as failure and does the same.
+        guard isAllowed(notification) else {
+            log.notice("declined banner: app filter")
+            XPCHelperClient.shared.acknowledgeNotification(token: token, shown: false)
+            return
+        }
+        if isFocused == true, Defaults[.notificationFocusBehavior] == .hide {
+            // Deliberately swallowed: Focus asked for quiet.
+            XPCHelperClient.shared.acknowledgeNotification(token: token, shown: true)
+            return
+        }
+        guard Self.hasVisibleNotchWindow else {
+            log.notice("declined banner: no visible notch window")
+            XPCHelperClient.shared.acknowledgeNotification(token: token, shown: false)
+            return
+        }
         show(notification)
+        lastMirroredAt = Date()
+        XPCHelperClient.shared.acknowledgeNotification(token: token, shown: true)
+    }
+
+    /// A banner is only worth hiding natively if some notch window can show
+    /// it (the notch can be hidden on the screen you're using, or the
+    /// primary window ordered out).
+    private static var hasVisibleNotchWindow: Bool {
+        NSApp.windows.contains { $0 is BoringNotchSkyLightWindow && $0.isVisible && $0.alphaValue > 0 }
     }
 
     private func show(_ notification: SystemNotification) {
