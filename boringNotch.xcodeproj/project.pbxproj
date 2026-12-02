@@ -145,6 +145,7 @@
 		AA01NBC12E7A0001 /* NotchBannerCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01NBC22E7A0001 /* NotchBannerCenter.swift */; };
 		AA01DCM12E7A0001 /* DeviceConnectionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */; };
 		AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DBC22E7A0001 /* DeviceBannerContent.swift */; };
+		AA01BHP12E7A0001 /* BannerHitPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BHP22E7A0001 /* BannerHitPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -321,6 +322,7 @@
 		AA01NBC22E7A0001 /* NotchBannerCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBannerCenter.swift; sourceTree = "<group>"; };
 		AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionMonitor.swift; sourceTree = "<group>"; };
 		AA01DBC22E7A0001 /* DeviceBannerContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBannerContent.swift; sourceTree = "<group>"; };
+		AA01BHP22E7A0001 /* BannerHitPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerHitPanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -785,6 +787,7 @@
 				AA01NLA22E7A0001 /* NotificationLiveActivity.swift */,
 				AA01NDR22E7A0001 /* NotificationDrop.swift */,
 				AA01NEX22E7A0001 /* NotificationExtras.swift */,
+				AA01BHP22E7A0001 /* BannerHitPanel.swift */,
 				AA01DBC22E7A0001 /* DeviceBannerContent.swift */,
 				AA06CHV22E7A0001 /* CompactHomeView.swift */,
 				AA04LAS22E7A0001 /* LiveActivityStack.swift */,
@@ -1044,6 +1047,7 @@
 				AA01NLA12E7A0001 /* NotificationLiveActivity.swift in Sources */,
 				AA01NDR12E7A0001 /* NotificationDrop.swift in Sources */,
 				AA01NEX12E7A0001 /* NotificationExtras.swift in Sources */,
+				AA01BHP12E7A0001 /* BannerHitPanel.swift in Sources */,
 				AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */,
 				AA06CHV12E7A0001 /* CompactHomeView.swift in Sources */,
 				AA04LAS12E7A0001 /* LiveActivityStack.swift in Sources */,

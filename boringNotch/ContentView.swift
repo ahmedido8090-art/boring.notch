@@ -861,6 +861,15 @@ extension ContentView {
         }
     }
 
+    /// A banner dropped below the notch is part of the notch's hover area, so
+    /// pointing at it must not open the notch around it — that would dismiss
+    /// it before it could be swiped away or clicked. Hovering only holds it;
+    /// clicking the notch still opens.
+    private var dropBannerShowing: Bool {
+        guard let banner = bannerCenter.active else { return false }
+        return banner.isDevice || Defaults[.notificationDrop]
+    }
+
     private func handleHover(_ hovering: Bool) {
         if coordinator.firstLaunch { return }
         hoverTask?.cancel()
@@ -886,6 +895,7 @@ extension ContentView {
             guard vm.notchState == .closed,
                   !shouldDisplayNowPlayingFallbackNotice,
                   !coordinator.shouldShowSneakPeek(on: vm.screenUUID),
+                  !dropBannerShowing,
                   Defaults[.openNotchOnHover] else { return }
 
             hoverTask = Task {
@@ -896,7 +906,8 @@ extension ContentView {
                     guard self.vm.notchState == .closed,
                           self.isHovering,
                           !self.shouldDisplayNowPlayingFallbackNotice,
-                          !self.coordinator.shouldShowSneakPeek(on: self.vm.screenUUID) else { return }
+                          !self.coordinator.shouldShowSneakPeek(on: self.vm.screenUUID),
+                          !self.dropBannerShowing else { return }
 
                     self.doOpen()
                 }
@@ -912,7 +923,9 @@ extension ContentView {
                     }
 
                     // Pointer left — let the notification age out again.
-                    self.notificationManager.resumeDismiss()
+                    if !BannerInteraction.shared.hovering {
+                        self.notificationManager.resumeDismiss()
+                    }
 
                     if self.vm.notchState == .open,
                        !self.vm.isPopoverActive,

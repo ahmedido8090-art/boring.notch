@@ -77,17 +77,22 @@ final class DeviceConnectionMonitor {
 
     /// Settings "Send test" button.
     func showTest(disconnect: Bool = false) {
+        #if DEBUG
+        let testDuration: TimeInterval? = 25   // time to try gestures on it
+        #else
+        let testDuration: TimeInterval? = nil
+        #endif
         let name = "AirPods Pro"
         if disconnect {
             submit(DeviceBanner(
                 event: .disconnected, name: name, symbol: "airpodspro",
                 fallbackOutput: "MacBook Pro Speakers", battery: .init()
-            ), id: Self.bannerID(name))
+            ), id: Self.bannerID(name), duration: testDuration)
         } else {
             submit(DeviceBanner(
                 event: .connected, name: name, symbol: "airpodspro", fallbackOutput: nil,
                 battery: .init(left: 86, right: 90, caseLevel: 18, main: nil)
-            ), id: Self.bannerID(name))
+            ), id: Self.bannerID(name), duration: testDuration)
         }
     }
 
@@ -183,7 +188,7 @@ final class DeviceConnectionMonitor {
         return true
     }
 
-    private func submit(_ device: DeviceBanner, id: String, updateOnly: Bool = false) {
+    private func submit(_ device: DeviceBanner, id: String, updateOnly: Bool = false, duration: TimeInterval? = nil) {
         // A late battery reading must refresh a banner that is still around,
         // never bring a finished one back.
         if updateOnly, !center.contains(id: id) { return }
@@ -192,7 +197,7 @@ final class DeviceConnectionMonitor {
             id: id,
             content: .device(device),
             priority: device.event == .connected ? .normal : .low,
-            duration: device.event == .connected ? (hasBattery ? 5 : 4) : 3.5,
+            duration: duration ?? (device.event == .connected ? (hasBattery ? 5 : 4) : 3.5),
             requeueIfPreempted: false
         ))
     }

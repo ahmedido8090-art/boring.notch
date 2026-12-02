@@ -91,16 +91,13 @@ struct NotificationDropHost: View {
     @State private var landTask: Task<Void, Never>?
     @State private var tint: Color?
     @State private var revealed = false
-    @State private var hoveringPill = false
-    /// Raw upward travel of a dismiss swipe, in points.
-    @State private var swipeRaw: CGFloat = 0
+    @ObservedObject private var interaction = BannerInteraction.shared
+    @State private var window: NSWindow?
+    @State private var hostFrame: CGRect = .zero
 
     static let pillSize = CGSize(width: 340, height: 68)
     /// Breathing room between the notch and the pill.
     static let baseGap: CGFloat = 17
-    /// Upward travel that dismisses on release / immediately.
-    private static let swipeRelease: CGFloat = 36
-    private static let swipeCommit: CGFloat = 64
     /// Distance from the notch edge to the pill; `clearance` is whatever else
     /// hangs under the notch (the visualizer bars) that the pill must clear.
     let clearance: CGFloat
@@ -112,7 +109,7 @@ struct NotificationDropHost: View {
     private func t(_ seconds: Double) -> Double { seconds / max(speed, 0.25) }
 
     /// 0…1 — how far a dismiss swipe has pulled the pill toward the notch.
-    private var pull: CGFloat { min(swipeRaw / Self.swipeRelease, 1) }
+    private var pull: CGFloat { min(interaction.swipeRaw / BannerInteraction.release, 1) }
 
     /// Notifications only drop when the drop style is on; device banners
     /// always do (they have no other presentation).
@@ -155,38 +152,34 @@ struct NotificationDropHost: View {
                     .opacity(contentVisible ? 1 - 0.6 * Double(pull) : 0)
                     .offset(y: gap - 5 * pull)
                     .contentShape(RoundedRectangle(cornerRadius: 30))
-                    .onTapGesture { activate(banner) }
-                    .onHover { inside in
-                        hoveringPill = inside
-                        if inside {
-                            center.hold()
-                            if banner.hidden { withAnimation(.easeOut(duration: 0.25)) { revealed = true } }
-                        } else {
-                            center.release(after: 1.5)
-                        }
-                    }
-                    // Swipe up (mouse drag) or two-finger swipe up (trackpad)
-                    // to put it away.
-                    .gesture(
-                        DragGesture(minimumDistance: 6)
-                            .onChanged { swipeChanged(max(0, -$0.translation.height)) }
-                            .onEnded { _ in swipeEnded() }
-                    )
-                    .scrollPanGesture(direction: .up, threshold: 2) { travel, phase in
-                        guard hoveringPill else {
-                            if phase == .ended { swipeEnded() }
-                            return
-                        }
-                        if phase == .ended { swipeEnded() } else { swipeChanged(travel) }
-                    }
+                    // Hover, tap and swipes come from BannerHitPanel.
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: Self.pillSize.width + 60, height: Self.reservedHeight(clearance: clearance), alignment: .top)
+        .background(BannerWindowReader { window = $0; syncHitPanel() })
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            hostFrame = frame
+            syncHitPanel()
+        }
         .onChange(of: wanted) { _, new in
             if let new { present(new) } else { retract() }
         }
+        .onChange(of: clearance) { _, _ in syncHitPanel() }
+        .onChange(of: interaction.hovering) { _, inside in
+            if inside, displayed?.hidden == true {
+                withAnimation(.easeOut(duration: 0.25)) { revealed = true }
+            }
+        }
+        .onChange(of: interaction.tapCount) { _, _ in
+            if let banner = displayed, !retracting { activate(banner) }
+        }
         .onAppear {
             if let current = wanted { present(current) }
+        }
+        .onDisappear {
+            BannerHitPanel.shared.hide()
+            interaction.reset()
         }
     }
 
@@ -237,31 +230,19 @@ struct NotificationDropHost: View {
         .padding(.horizontal, 20)
     }
 
-    // MARK: Swipe to dismiss
-
-    private func swipeChanged(_ raw: CGFloat) {
-        guard displayed != nil, !retracting else { return }
-        let wasBelow = swipeRaw < Self.swipeRelease
-        swipeRaw = raw
-        if wasBelow, raw >= Self.swipeRelease, hapticEnabled {
-            // Felt once when the swipe is far enough to count.
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    /// Keeps the event-catching panel exactly over the settled pill.
+    private func syncHitPanel() {
+        guard let window, displayed != nil, !retracting, hostFrame != .zero else {
+            BannerHitPanel.shared.hide()
+            return
         }
-        if raw >= Self.swipeCommit { commitSwipe() }
-    }
-
-    private func swipeEnded() {
-        guard swipeRaw > 0 else { return }
-        if swipeRaw >= Self.swipeRelease {
-            commitSwipe()
-        } else {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { swipeRaw = 0 }
-        }
-    }
-
-    private func commitSwipe() {
-        guard let banner = displayed, !retracting else { return }
-        center.dismiss(id: banner.id)
+        let rect = CGRect(
+            x: hostFrame.midX - Self.pillSize.width / 2,
+            y: hostFrame.minY + gap,
+            width: Self.pillSize.width,
+            height: Self.pillSize.height
+        )
+        BannerHitPanel.shared.show(over: window, rect: rect)
     }
 
     // MARK: Lifecycle
@@ -277,9 +258,10 @@ struct NotificationDropHost: View {
         // Updated in place (a battery level arriving): swap the content, no
         // re-drop, no second haptic.
         if sameBanner { return }
+        syncHitPanel()
 
         revealed = false
-        swipeRaw = 0
+        interaction.resetSwipe()
         tint = nil
         if let bundleID = banner.notification?.bundleID {
             Task {
@@ -323,6 +305,7 @@ struct NotificationDropHost: View {
         guard displayed != nil else { return }
         landTask?.cancel()
         retracting = true
+        BannerHitPanel.shared.hide()
         withAnimation(.easeOut(duration: t(0.22))) { contentVisible = false }
         withAnimation(.timingCurve(0.5, 0, 0.9, 0.4, duration: t(0.65)).delay(t(0.12))) { progress = 0 }
         removeTask?.cancel()
@@ -331,8 +314,7 @@ struct NotificationDropHost: View {
             guard !Task.isCancelled else { return }
             displayed = nil
             retracting = false
-            swipeRaw = 0
-            hoveringPill = false
+            interaction.reset()
         }
     }
 
@@ -347,3 +329,4 @@ struct NotificationDropHost: View {
         }
     }
 }
+
