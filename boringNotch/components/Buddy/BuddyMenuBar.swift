@@ -159,12 +159,14 @@ final class BuddyMenuBarController {
             return
         }
         let r = radius
-        let visible = brain.isHeld || abs(brain.x) > state.notchWidth / 2 + r * 0.4
+        let asleep = brain.pose == .sleep
+        let visible = brain.isHeld || asleep || abs(brain.x) > state.notchWidth / 2 + r * 0.4
         guard visible else { grabPanel?.orderOut(nil); return }
         let cx = bar.frame.midX + brain.x
-        let cy = bodyCenterY()
+        let cy = asleep ? state.barHeight / 2 : bodyCenterY()
         let size = r * 3.6
-        let frame = CGRect(x: cx - size / 2, y: bar.frame.maxY - cy - size / 2, width: size, height: size)
+        let width = asleep ? r * 4.2 : size
+        let frame = CGRect(x: cx - width / 2, y: bar.frame.maxY - cy - size / 2, width: width, height: size)
         let grab = grabPanel ?? makeGrabPanel()
         grabPanel = grab
         grab.level = NSWindow.Level(rawValue: bar.level.rawValue + 1)

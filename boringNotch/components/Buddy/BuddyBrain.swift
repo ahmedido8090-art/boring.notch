@@ -132,6 +132,7 @@ final class BuddyBrain: @unchecked Sendable {
         guard let p = map[name] else { return }
         if p == .sleep { debugKeepAsleepUntil = last + 25 }
         if p == .hang { wantHang = true; set(p, until: last + seconds); return }
+        if p == .sleep { goToNotchThenSleep(); return }
         if !goOutThen(p, seconds: seconds) { set(p, until: last + seconds) }
     }
 
@@ -142,7 +143,7 @@ final class BuddyBrain: @unchecked Sendable {
         if pose == .sleep {
             say("!", now: now, seconds: 1)
             startJump(now)
-            set(.stand, until: now + 1.2)
+            if !goOutThen(.stand, seconds: 1.2) { set(.stand, until: now + 1.2) }
         } else if roll == 0 {
             say("♥", now: now, seconds: 1.6)
             startJump(now)
@@ -183,17 +184,23 @@ final class BuddyBrain: @unchecked Sendable {
         // Nobody around for 10 seconds: lie down. Any activity wakes him.
         cachedNotchHalf = world.notchWidth / 2
         cachedR = radius(for: world)
-        if world.userIdle >= 10, pose != .sleep, pose != .hang, !world.alert {
-            if !inNotchZone {
+        if world.userIdle >= 10, pose != .sleep, pose != .hang, pose != .held, !world.alert {
+            // Walk to the middle of the notch and curl up inside it.
+            if abs(x) < 1, pose != .walk {
+                x = 0
                 set(.sleep, until: .greatestFiniteMagnitude)
                 wantHang = false
-            } else if pose != .walk {
-                _ = goOutThen(.sleep, seconds: .greatestFiniteMagnitude)
+            } else if pendingPose?.0 != .sleep {
+                goToNotchThenSleep()
             }
+        } else if world.userIdle < 1.5, pendingPose?.0 == .sleep, now > debugKeepAsleepUntil {
+            // Changed his mind on the way to bed.
+            pendingPose = nil
+            if !goOutThen(.stand, seconds: 2) { set(.stand, until: now + 2) }
         } else if pose == .sleep, world.userIdle < 1.5, now > debugKeepAsleepUntil {
             say("!", now: now, seconds: 1.0)
             startJump(now)
-            set(.stand, until: now + 2.5)
+            if !goOutThen(.stand, seconds: 2.5) { set(.stand, until: now + 2.5) }
             nextActivityAt = now + 20
         }
 
@@ -413,6 +420,20 @@ final class BuddyBrain: @unchecked Sendable {
         pendingPose = (pose, seconds)
         set(.walk, until: .greatestFiniteMagnitude)
         return true
+    }
+    /// Bed time: walk to the middle of the notch, then lie down there.
+    private func goToNotchThenSleep() {
+        if abs(x) < 1, pose != .walk {
+            x = 0
+            set(.sleep, until: .greatestFiniteMagnitude)
+            wantHang = false
+            return
+        }
+        target = 0
+        facing = x < 0 ? 1 : -1
+        pendingPose = (.sleep, .greatestFiniteMagnitude)
+        wantHang = false
+        set(.walk, until: .greatestFiniteMagnitude)
     }
     private var pendingHang = false
 

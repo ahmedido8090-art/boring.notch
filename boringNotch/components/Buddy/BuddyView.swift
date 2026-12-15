@@ -520,7 +520,11 @@ struct BuddyOverlay: View {
                 let edgeY = height + clearance
                 let hangY = edgeY + r * 1.45
                 let sitY = height - r * 0.95
-                let cy = brain.isHeld ? brain.heldY : groundY + (hangY - groundY) * brain.hangBlend + (sitY - groundY) * brain.lowerBlend
+                // Asleep he is tucked into the notch, slightly smaller so the whole bed fits inside.
+                let asleep = brain.pose == .sleep && !brain.isHeld
+                let rr = asleep ? r * 0.78 : r
+                let cy = asleep ? height / 2 - rr * 0.6
+                    : (brain.isHeld ? brain.heldY : groundY + (hangY - groundY) * brain.hangBlend + (sitY - groundY) * brain.lowerBlend)
                 ZStack(alignment: .topLeading) {
                     Canvas { ctx, size in
                         var c = ctx
@@ -534,9 +538,9 @@ struct BuddyOverlay: View {
                         if mode == .perch {
                             clip = Path(CGRect(x: -20, y: height - 1, width: w + 40, height: dropRoom + 24))
                         }
-                        if !brain.isHeld { c.clip(to: clip) }
+                        if !brain.isHeld, !asleep { c.clip(to: clip) }
                         BuddyPainter.draw(
-                            &c, brain: brain, center: CGPoint(x: cx, y: cy), r: r,
+                            &c, brain: brain, center: CGPoint(x: cx, y: cy), r: rr,
                             body: BuddyColor.color(hex: colorHex),
                             accessory: BuddyAccessory(rawValue: accessoryRaw) ?? .none,
                             time: t, edgeY: brain.hangBlend > 0.5 ? edgeY : nil
