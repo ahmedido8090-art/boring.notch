@@ -19,6 +19,8 @@ enum OnboardingStep {
     case accessibilityPermission
     case musicPermission
     case softwareUpdatePermission
+    case buddy
+    case featureTour
     case finished
 }
 
@@ -26,6 +28,8 @@ private let calendarService = CalendarService()
 
 struct OnboardingView: View {
     @State var step: OnboardingStep = .welcome
+    /// Opened just for the feature tour (after an update, or from Settings).
+    var tourOnly = false
     let updater: SPUUpdater?
     let onFinish: () -> Void
     let onOpenSettings: () -> Void
@@ -171,10 +175,26 @@ struct OnboardingView: View {
                     onContinue: {
                         withAnimation(.easeInOut(duration: 0.6)) {
                             BoringViewCoordinator.shared.firstLaunch = false
-                            step = .finished
+                            step = .buddy
                         }
                     }
                 )
+                .transition(.opacity)
+
+            case .buddy:
+                BuddyOnboardingView(onContinue: {
+                    withAnimation(.easeInOut(duration: 0.6)) { step = .featureTour }
+                })
+                .transition(.opacity)
+
+            case .featureTour:
+                FeatureTourView(onDone: {
+                    if tourOnly {
+                        onFinish()
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.6)) { step = .finished }
+                    }
+                })
                 .transition(.opacity)
 
             case .finished:

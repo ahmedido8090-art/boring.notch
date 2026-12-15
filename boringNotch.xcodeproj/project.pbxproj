@@ -146,6 +146,17 @@
 		AA01DCM12E7A0001 /* DeviceConnectionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */; };
 		AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01DBC22E7A0001 /* DeviceBannerContent.swift */; };
 		AA01BHP12E7A0001 /* BannerHitPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01BHP22E7A0001 /* BannerHitPanel.swift */; };
+		AA02000000000000000000C8 /* TaskManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000064 /* TaskManager.swift */; };
+		AA02000000000000000000C9 /* DownloadWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000065 /* DownloadWatcher.swift */; };
+		AA02000000000000000000CA /* CustomBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000066 /* CustomBanner.swift */; };
+		AA02000000000000000000CB /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000067 /* TasksView.swift */; };
+		AA02000000000000000000CC /* BuddyBrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000068 /* BuddyBrain.swift */; };
+		AA02000000000000000000CD /* BuddyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000069 /* BuddyView.swift */; };
+		AA02000000000000000000CE /* CopyPathDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA020000000000000000006A /* CopyPathDropView.swift */; };
+		AA02000000000000000000CF /* FeatureTourView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA020000000000000000006B /* FeatureTourView.swift */; };
+		AA02000000000000000000D2 /* BuddyMenuBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA020000000000000000006E /* BuddyMenuBar.swift */; };
+		AA02000000000000000000D3 /* BuddyOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA020000000000000000006F /* BuddyOnboardingView.swift */; };
+		AA02000000000000000000D4 /* QuickAddPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200000000000000000070 /* QuickAddPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -323,6 +334,17 @@
 		AA01DCM22E7A0001 /* DeviceConnectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionMonitor.swift; sourceTree = "<group>"; };
 		AA01DBC22E7A0001 /* DeviceBannerContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBannerContent.swift; sourceTree = "<group>"; };
 		AA01BHP22E7A0001 /* BannerHitPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerHitPanel.swift; sourceTree = "<group>"; };
+		AA0200000000000000000064 /* TaskManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskManager.swift; sourceTree = "<group>"; };
+		AA0200000000000000000065 /* DownloadWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadWatcher.swift; sourceTree = "<group>"; };
+		AA0200000000000000000066 /* CustomBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomBanner.swift; sourceTree = "<group>"; };
+		AA0200000000000000000067 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
+		AA0200000000000000000068 /* BuddyBrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuddyBrain.swift; sourceTree = "<group>"; };
+		AA0200000000000000000069 /* BuddyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuddyView.swift; sourceTree = "<group>"; };
+		AA020000000000000000006A /* CopyPathDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyPathDropView.swift; sourceTree = "<group>"; };
+		AA020000000000000000006B /* FeatureTourView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureTourView.swift; sourceTree = "<group>"; };
+		AA020000000000000000006E /* BuddyMenuBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuddyMenuBar.swift; sourceTree = "<group>"; };
+		AA020000000000000000006F /* BuddyOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuddyOnboardingView.swift; sourceTree = "<group>"; };
+		AA0200000000000000000070 /* QuickAddPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickAddPanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -421,6 +443,7 @@
 		1113ABC42E80E27000EC13B2 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				AA020000000000000000006A /* CopyPathDropView.swift */,
 				11F747CD2EC75CEA00F841DB /* DragPreviewView.swift */,
 				110029292E8691B400035A57 /* FileShareView.swift */,
 				1113ABC32E80E27000EC13B2 /* ShelfItemView.swift */,
@@ -569,6 +592,8 @@
 		1471639B2C5D362F0068B555 /* components */ = {
 			isa = PBXGroup;
 			children = (
+				AA0200000000000000000384 /* Tasks */,
+				AA0200000000000000000385 /* Buddy */,
 				11985BDF2F37A3C800F81585 /* OSD */,
 				B141C23B2CA5F50900AC8CC8 /* Onboarding */,
 				14C08BB72C8DE49E000F8AA0 /* Calendar */,
@@ -589,6 +614,8 @@
 		147163B52C5D804B0068B555 /* managers */ = {
 			isa = PBXGroup;
 			children = (
+				AA0200000000000000000064 /* TaskManager.swift */,
+				AA0200000000000000000065 /* DownloadWatcher.swift */,
 				11DB26652EDD0BE1001EA0CF /* LyricsService.swift */,
 				11D58EA12E760AE100FA8377 /* ImageService.swift */,
 				F38DE6472D8243E2008B5C6D /* BatteryActivityManager.swift */,
@@ -761,6 +788,8 @@
 		B141C23B2CA5F50900AC8CC8 /* Onboarding */ = {
 			isa = PBXGroup;
 			children = (
+				AA020000000000000000006F /* BuddyOnboardingView.swift */,
+				AA020000000000000000006B /* FeatureTourView.swift */,
 				11CFC6642E09C7B300748C80 /* OnboardingFinishView.swift */,
 				11CFC6622E09917B00748C80 /* MusicControllerSelectionView.swift */,
 				11CFC6602E097F6800748C80 /* PermissionsRequestView.swift */,
@@ -783,6 +812,7 @@
 		B186542F2C6F455E000B926A /* Notch */ = {
 			isa = PBXGroup;
 			children = (
+				AA0200000000000000000066 /* CustomBanner.swift */,
 				D8B78717F39D486190A1E34C /* PowerStatusNotice.swift */,
 				AA01NLA22E7A0001 /* NotificationLiveActivity.swift */,
 				AA01NDR22E7A0001 /* NotificationDrop.swift */,
@@ -806,6 +836,25 @@
 				B186543B2C6F49AE000B926A /* ShortcutConstants.swift */,
 			);
 			path = Shortcuts;
+			sourceTree = "<group>";
+		};
+		AA0200000000000000000384 /* Tasks */ = {
+			isa = PBXGroup;
+			children = (
+				AA0200000000000000000070 /* QuickAddPanel.swift */,
+				AA0200000000000000000067 /* TasksView.swift */,
+			);
+			path = Tasks;
+			sourceTree = "<group>";
+		};
+		AA0200000000000000000385 /* Buddy */ = {
+			isa = PBXGroup;
+			children = (
+				AA020000000000000000006E /* BuddyMenuBar.swift */,
+				AA0200000000000000000068 /* BuddyBrain.swift */,
+				AA0200000000000000000069 /* BuddyView.swift */,
+			);
+			path = Buddy;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -1047,6 +1096,17 @@
 				AA01NLA12E7A0001 /* NotificationLiveActivity.swift in Sources */,
 				AA01NDR12E7A0001 /* NotificationDrop.swift in Sources */,
 				AA01NEX12E7A0001 /* NotificationExtras.swift in Sources */,
+				AA02000000000000000000D4 /* QuickAddPanel.swift in Sources */,
+				AA02000000000000000000D3 /* BuddyOnboardingView.swift in Sources */,
+				AA02000000000000000000D2 /* BuddyMenuBar.swift in Sources */,
+				AA02000000000000000000C8 /* TaskManager.swift in Sources */,
+				AA02000000000000000000C9 /* DownloadWatcher.swift in Sources */,
+				AA02000000000000000000CA /* CustomBanner.swift in Sources */,
+				AA02000000000000000000CB /* TasksView.swift in Sources */,
+				AA02000000000000000000CC /* BuddyBrain.swift in Sources */,
+				AA02000000000000000000CD /* BuddyView.swift in Sources */,
+				AA02000000000000000000CE /* CopyPathDropView.swift in Sources */,
+				AA02000000000000000000CF /* FeatureTourView.swift in Sources */,
 				AA01BHP12E7A0001 /* BannerHitPanel.swift in Sources */,
 				AA01DBC12E7A0001 /* DeviceBannerContent.swift in Sources */,
 				AA06CHV12E7A0001 /* CompactHomeView.swift in Sources */,

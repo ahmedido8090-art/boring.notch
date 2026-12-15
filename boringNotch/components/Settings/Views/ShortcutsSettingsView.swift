@@ -13,6 +13,7 @@ struct ShortcutsSettingsView: View {
         Form {
             Section {
                 KeyboardShortcuts.Recorder("Toggle Notch Open:", name: .toggleNotchOpen)
+                KeyboardShortcuts.Recorder("Quick-add a task:", name: .quickAddTask)
             } header: {
                 Text("Notch")
             }

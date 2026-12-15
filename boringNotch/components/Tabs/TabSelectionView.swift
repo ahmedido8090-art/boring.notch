@@ -5,22 +5,27 @@
 //  Created by Hugo Persson on 2024-08-25.
 //
 
+import Defaults
 import SwiftUI
 
 struct TabModel: Identifiable {
-    let id = UUID()
+    var id: NotchViews { view }
     let label: String
     let icon: String
     let view: NotchViews
 }
 
-let tabs = [
-    TabModel(label: "Home", icon: "house.fill", view: .home),
-    TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)
-]
+/// Home always; Shelf and Tasks only while their features are on.
+var tabs: [TabModel] {
+    var result = [TabModel(label: "Home", icon: "house.fill", view: .home)]
+    if Defaults[.boringShelf] { result.append(TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)) }
+    if Defaults[.tasksEnabled] { result.append(TabModel(label: "Tasks", icon: "checklist", view: .tasks)) }
+    return result
+}
 
 struct TabSelectionView: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
+    @ObservedObject private var tasks = TaskManager.shared
     @Namespace var animation
     var body: some View {
         HStack(spacing: 0) {
@@ -28,6 +33,11 @@ struct TabSelectionView: View {
                     TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
                         withAnimation(.smooth) {
                             coordinator.currentView = tab.view
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if tab.view == .tasks, tasks.pendingPrompt != nil, Defaults[.tasksShowBadge] {
+                            Circle().fill(Color.orange).frame(width: 7, height: 7).offset(x: -2, y: 4)
                         }
                     }
                     .frame(height: 26)

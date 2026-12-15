@@ -115,7 +115,7 @@ struct NotificationDropHost: View {
     /// always do (they have no other presentation).
     private var wanted: NotchBanner? {
         guard let banner = center.active else { return nil }
-        return banner.isDevice || dropForNotifications ? banner : nil
+        return banner.alwaysDrops || dropForNotifications ? banner : nil
     }
 
     var body: some View {
@@ -190,6 +190,8 @@ struct NotificationDropHost: View {
             notificationContent(n, hidden: banner.hidden)
         case .device(let device):
             DeviceBannerContent(device: device)
+        case .custom(let custom):
+            CustomBannerContent(banner: custom)
         }
     }
 
@@ -263,7 +265,9 @@ struct NotificationDropHost: View {
         revealed = false
         interaction.resetSwipe()
         tint = nil
-        if let bundleID = banner.notification?.bundleID {
+        if let accent = banner.custom?.accent {
+            tint = Color(nsColor: accent)
+        } else if let bundleID = banner.notification?.bundleID {
             Task {
                 let color = await NotificationTint.color(for: bundleID)
                 guard displayed?.id == banner.id else { return }
@@ -319,6 +323,11 @@ struct NotificationDropHost: View {
     }
 
     private func activate(_ banner: NotchBanner) {
+        if let custom = banner.custom {
+            center.dismiss(id: banner.id)
+            CustomBannerActions.perform(custom)
+            return
+        }
         guard let notification = banner.notification else {
             center.dismiss(id: banner.id)
             return

@@ -23,6 +23,7 @@ struct ContentView: View {
     @ObservedObject var volumeManager = VolumeManager.shared
     @ObservedObject var notificationManager = SystemNotificationManager.shared
     @ObservedObject var bannerCenter = NotchBannerCenter.shared
+    @ObservedObject var downloads = DownloadWatcher.shared
     /// Which entry of the closed-notch activity stack is on top.
     @State private var activityIndex: Int = 0
     @State private var hoverTask: Task<Void, Never>?
@@ -39,6 +40,8 @@ struct ContentView: View {
     @Namespace var albumArtNamespace
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.buddyEnabled) var buddyEnabled
+    @Default(.buddyMenuBar) var buddyMenuBar
     @Default(.showNotchVisualizer) var showNotchVisualizer
     @Default(.notchVisualizerBreathing) var notchBreathing
     @Default(.realtimeAudioWaveform) var realtimeAudioWaveform
@@ -122,6 +125,10 @@ struct ContentView: View {
             items.append(.notification(notification))
         }
 
+        if let download = downloads.activity, Defaults[.downloadActivity] {
+            items.append(.download(download))
+        }
+
         let musicIsShowing = (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && (musicManager.isPlaying || !musicManager.isPlayerIdle)
             && coordinator.musicLiveActivityEnabled
@@ -196,11 +203,26 @@ struct ContentView: View {
         if !coordinator.expandingView.show,
            !musicManager.isPlaying,
            musicManager.isPlayerIdle,
-           Defaults[.showNotHumanFace],
+           (Defaults[.showNotHumanFace] || (Defaults[.buddyEnabled] && !Defaults[.buddyMenuBar])),
            !vm.hideOnClosed {
             return .face
         }
         return .idle
+    }
+
+    /// Width of each ear the buddy roams in when the notch is idle.
+    static let buddyEarWidth: CGFloat = 46
+
+    /// Where the buddy lives right now, if he is shown: roaming the ears of
+    /// an idle notch, or hanging from the corner while something else (music)
+    /// owns the ears.
+    private var buddyMode: BuddyWorld.Mode? {
+        guard buddyEnabled, !buddyMenuBar, vm.notchState == .closed, !vm.hideOnClosed, !isHovering else { return nil }
+        switch closedNotchContent {
+        case .face: return .roam
+        case .activities: return bannerCenter.active == nil ? .perch : nil
+        default: return nil
+        }
     }
 
     private var computedChinWidth: CGFloat {
@@ -217,7 +239,7 @@ struct ContentView: View {
             // notification is still in the stack leaves the chin at the
             // notification's width.
             switch activity {
-            case .notification:
+            case .notification, .download:
                 chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
             case .music:
                 chinWidth += (2 * max(0, displayClosedNotchHeight - 12) + 20 + 2 * liveActivityEdgeMargin + 2)
@@ -229,9 +251,12 @@ struct ContentView: View {
                 }
             }
         } else if !coordinator.expandingView.show && vm.notchState == .closed
-            && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
+            && (!musicManager.isPlaying && musicManager.isPlayerIdle)
+            && (Defaults[.showNotHumanFace] || (Defaults[.buddyEnabled] && !Defaults[.buddyMenuBar]))
             && !vm.hideOnClosed {
-            chinWidth += (2 * max(0, displayClosedNotchHeight - 12) + 20)
+            chinWidth += (Defaults[.buddyEnabled] && !Defaults[.buddyMenuBar])
+                ? 2 * Self.buddyEarWidth
+                : (2 * max(0, displayClosedNotchHeight - 12) + 20)
         }
 
         return chinWidth
@@ -328,6 +353,22 @@ struct ContentView: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: showBarsVisualizer)
+                    .overlay(alignment: .top) {
+                        if let mode = buddyMode {
+                            BuddyOverlay(
+                                mode: mode,
+                                notchWidth: vm.closedNotchSize.width,
+                                height: displayClosedNotchHeight,
+                                clearance: showBarsVisualizer ? NotchBarsVisualizer.totalHeight : 0,
+                                music: musicManager.isPlaying,
+                                alert: bannerCenter.active != nil,
+                                curious: vm.dropInteraction.anyDropZoneTargeting
+                            )
+                            .allowsHitTesting(mode == .roam)
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.3), value: buddyMode)
                     .overlay(alignment: .bottom) {
                         if vm.notchState == .closed {
                             let clearance = showBarsVisualizer ? NotchBarsVisualizer.totalHeight : 0
@@ -496,10 +537,18 @@ struct ContentView: View {
                               case .music:
                                   MusicLiveActivity()
                                       .frame(alignment: .center)
+                              case .download(let download):
+                                  DownloadLiveActivity(activity: download)
                               }
                           }
-                      } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed {
-                          BoringFaceAnimation()
+                      } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && (Defaults[.showNotHumanFace] || (Defaults[.buddyEnabled] && !Defaults[.buddyMenuBar])) && !vm.hideOnClosed {
+                          if (Defaults[.buddyEnabled] && !Defaults[.buddyMenuBar]) {
+                              // The buddy is drawn by the overlay; this just gives the ears room.
+                              Rectangle().fill(.clear)
+                                  .frame(width: vm.closedNotchSize.width - 20 + 2 * Self.buddyEarWidth, height: displayClosedNotchHeight)
+                          } else {
+                              BoringFaceAnimation()
+                          }
                        } else if showsHeader {
                            // No tab bar over a notification: it's a glance,
                            // not a place to switch between home and shelf —
@@ -598,6 +647,8 @@ struct ContentView: View {
                                 dropInteraction: vm.dropInteraction,
                                 animation: vm.animation
                             )
+                        case .tasks:
+                            TasksView()
                         }
                     }
                 }
@@ -867,7 +918,7 @@ extension ContentView {
     /// clicking the notch still opens.
     private var dropBannerShowing: Bool {
         guard let banner = bannerCenter.active else { return false }
-        return banner.isDevice || Defaults[.notificationDrop]
+        return banner.alwaysDrops || Defaults[.notificationDrop]
     }
 
     private func handleHover(_ hovering: Bool) {

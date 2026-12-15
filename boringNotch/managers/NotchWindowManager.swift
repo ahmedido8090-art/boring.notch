@@ -36,6 +36,7 @@ final class NotchWindowManager {
         // Migrate saved heights before the initial view model reads notch sizing.
         LegacyNonNotchHeightMigration.applyIfNeeded()
         primaryViewModel = BoringViewModel(camera: camera)
+        NotchControl.manager = self
     }
 
     // MARK: - Public lookups (preserve AppDelegate's old API shape)

@@ -161,7 +161,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        LifecycleLog.logQuitRequest()
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        LifecycleLog.log("applicationWillTerminate (relaunching=\(LegacyAppBundleMigration.isRelaunching))")
         if LegacyAppBundleMigration.isRelaunching { return }
 
         // Flush debounced shelf persistence to avoid losing recent changes
@@ -203,9 +209,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LifecycleLog.start()
         SettingsWindowController.shared.setCamera(camera)
         migrateDisplayModeIfNeeded()
         DeviceConnectionMonitor.shared.start()
+        TaskManager.shared.start()
+        BuddyMenuBarController.shared.start()
+        DownloadWatcher.shared.start()
 
         NotificationCenter.default.addObserver(
             self,
@@ -275,6 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     duration: 3.0
                 )
             }
+        }
+
+        KeyboardShortcuts.onKeyDown(for: .quickAddTask) {
+            Task { @MainActor in QuickAddController.shared.toggle() }
         }
 
         KeyboardShortcuts.onKeyDown(for: .toggleNotchOpen) { [weak self] in
@@ -351,6 +365,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.showOnboardingWindow()
             }
             playWelcomeSound()
+        }
+
+        // Existing users see the feature tour once after an update; Settings
+        // can reopen it any time.
+        observers.append(NotificationCenter.default.addObserver(forName: .showFeatureTour, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.presentFeatureTour() }
+        })
+        if !coordinator.firstLaunch, Defaults[.featureTourSeen] < FeatureTour.version {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.presentFeatureTour()
+            }
         }
 
         // make sure OSD subsystems are in the right state now that initial
@@ -433,6 +458,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.terminate(self)
     }
 
+    @MainActor
+    private func presentFeatureTour() {
+        // A finished onboarding window keeps its old state; start fresh.
+        onboardingWindowController?.close()
+        onboardingWindowController = nil
+        showOnboardingWindow(step: .featureTour)
+    }
+
     private func showOnboardingWindow(step: OnboardingStep = .welcome) {
         if onboardingWindowController == nil {
             let window = NSWindow(
@@ -449,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.contentView = NSHostingView(
                 rootView: OnboardingView(
                     step: step,
+                    tourOnly: step == .featureTour,
                     updater: SoftwareUpdateStore.updater,
                     onFinish: {
                         window.orderOut(nil)
@@ -472,5 +506,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboardingWindowController?.window?.level = .floating
         onboardingWindowController?.window?.makeKeyAndOrderFront(nil)
         onboardingWindowController?.window?.orderFrontRegardless()
+    }
+}
+
+// MARK: - Lifecycle breadcrumbs
+
+/// Diagnostic log for unexplained quits (e.g. around lid close / sleep).
+/// Sandboxed, so it lands in ~/Library/Containers/theboringteam.boringnotch/Data/Library/Logs/BoringNotch-lifecycle.log. After an unexpected exit the last lines say how it ended:
+///  - "quit request" with a sender  -> another process asked us to quit
+///  - "quit request" with no sender -> terminate() called from inside the app
+///  - "signal N"                    -> SIGTERM/SIGHUP/... delivered
+///  - "atexit"                      -> exit() called from somewhere
+///  - log just ends at a heartbeat  -> SIGKILL, crash or jetsam (no chance to log)
+enum LifecycleLog {
+    nonisolated(unsafe) private static var fd: Int32 = -1
+    nonisolated(unsafe) private static var heartbeat: DispatchSourceTimer?
+    nonisolated(unsafe) private static var observers: [NSObjectProtocol] = []
+
+    static let logURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/BoringNotch-lifecycle.log")
+
+    @MainActor
+    static func start() {
+        guard fd < 0 else { return }
+        let fm = FileManager.default
+        if let size = (try? fm.attributesOfItem(atPath: logURL.path))?[.size] as? Int, size > 1_000_000 {
+            let old = logURL.appendingPathExtension("1")
+            try? fm.removeItem(at: old)
+            try? fm.moveItem(at: logURL, to: old)
+        }
+        fd = open(logURL.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+
+        let info = Bundle.main.infoDictionary
+        log("LAUNCH pid=\(getpid()) ppid=\(getppid()) v\(info?["CFBundleShortVersionString"] ?? "?") path=\(Bundle.main.bundlePath)")
+
+        atexit { LifecycleLog.log("atexit (process leaving via exit())") }
+        NSSetUncaughtExceptionHandler { e in
+            LifecycleLog.log("uncaught exception \(e.name.rawValue): \(e.reason ?? "")\n\(e.callStackSymbols.joined(separator: "\n"))")
+        }
+        for sig in [SIGTERM, SIGHUP, SIGINT, SIGQUIT, SIGPIPE] {
+            signal(sig) { s in
+                LifecycleLog.logSignal(s)
+                signal(s, SIG_DFL)
+                raise(s)
+            }
+        }
+
+        let ws = NSWorkspace.shared.notificationCenter
+        let wsEvents: [(Notification.Name, String)] = [
+            (NSWorkspace.willSleepNotification, "willSleep"),
+            (NSWorkspace.didWakeNotification, "didWake"),
+            (NSWorkspace.screensDidSleepNotification, "screensDidSleep"),
+            (NSWorkspace.screensDidWakeNotification, "screensDidWake"),
+            (NSWorkspace.sessionDidResignActiveNotification, "sessionDidResignActive"),
+            (NSWorkspace.sessionDidBecomeActiveNotification, "sessionDidBecomeActive"),
+            (NSWorkspace.willPowerOffNotification, "willPowerOff"),
+        ]
+        for (name, label) in wsEvents {
+            observers.append(ws.addObserver(forName: name, object: nil, queue: nil) { _ in log(label) })
+        }
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil
+        ) { _ in
+            let frames = NSScreen.screens.map { NSStringFromRect($0.frame) }.joined(separator: " ")
+            log("screenParametersChanged count=\(NSScreen.screens.count) \(frames)")
+        })
+
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + 60, repeating: 60)
+        timer.setEventHandler { log("heartbeat") }
+        timer.resume()
+        heartbeat = timer
+    }
+
+    /// Call from applicationShouldTerminate: reports who asked us to quit, if anyone.
+    static func logQuitRequest() {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        guard let event else {
+            log("quit request: no Apple event (terminate() called from inside the app)\n\(Thread.callStackSymbols.joined(separator: "\n"))")
+            return
+        }
+        let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value ?? 0
+        var senderName = NSRunningApplication(processIdentifier: pid)?.localizedName ?? ""
+        if senderName.isEmpty {
+            var buf = [CChar](repeating: 0, count: 256)
+            proc_name(pid, &buf, 256)
+            senderName = String(cString: buf)
+        }
+        let reasonCode = event.attributeDescriptor(forKeyword: 0x7768_793F /* 'why?' */)?.enumCodeValue ?? 0
+        log("quit request: Apple event '\(fourCC(event.eventClass))/\(fourCC(event.eventID))' from pid=\(pid) (\(senderName)) reason='\(fourCC(reasonCode))'")
+    }
+
+    static func log(_ message: String) {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS Z"
+        let line = "\(f.string(from: Date())) [\(getpid())] \(message)\n"
+        let fd = fd >= 0 ? fd : STDERR_FILENO
+        _ = line.withCString { write(fd, $0, strlen($0)) }
+    }
+
+    private static func logSignal(_ s: Int32) {
+        // Keep this simple: it runs in signal context.
+        var digits = [UInt8]("!! signal ".utf8)
+        digits.append(contentsOf: String(s).utf8)
+        digits.append(10)
+        _ = digits.withUnsafeBufferPointer { write(fd, $0.baseAddress, $0.count) }
+    }
+
+    private static func fourCC(_ code: UInt32) -> String {
+        guard code != 0 else { return "-" }
+        let bytes = [24, 16, 8, 0].map { UInt8((code >> UInt32($0)) & 0xFF) }
+        return String(bytes: bytes, encoding: .macOSRoman) ?? String(code)
     }
 }

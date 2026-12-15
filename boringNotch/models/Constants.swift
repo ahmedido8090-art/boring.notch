@@ -201,6 +201,8 @@ extension Notification.Name {
     // MARK: - Display
     static let selectedScreenChanged = Notification.Name("SelectedScreenChanged")
     static let notchHeightChanged = Notification.Name("NotchHeightChanged")
+    static let buddyCelebrate = Notification.Name("com.boringNotch.buddyCelebrate")
+    static let showFeatureTour = Notification.Name("com.boringNotch.showFeatureTour")
     static let showOnAllDisplaysChanged = Notification.Name("showOnAllDisplaysChanged")
     static let automaticallySwitchDisplayChanged = Notification.Name("automaticallySwitchDisplayChanged")
 
@@ -518,6 +520,48 @@ extension Defaults.Keys {
     /// bar, calendar or mirror. Off by default so existing users keep the
     /// layout they already have.
     static let compactMode = Key<Bool>("compactMode", default: false)
+
+    // MARK: Daily tasks
+    static let tasksEnabled = Key<Bool>("tasksEnabled", default: true)
+    static let tasksPlanEnabled = Key<Bool>("tasksPlanEnabled", default: true)
+    static let tasksReviewEnabled = Key<Bool>("tasksReviewEnabled", default: true)
+    /// Minutes after midnight.
+    static let tasksPlanMinutes = Key<Int>("tasksPlanMinutes", default: 9 * 60)
+    static let tasksReviewMinutes = Key<Int>("tasksReviewMinutes", default: 18 * 60)
+    static let tasksLastPlanDay = Key<String>("tasksLastPlanDay", default: "")
+    static let tasksLastReviewDay = Key<String>("tasksLastReviewDay", default: "")
+    static let tasksReminderSync = Key<Bool>("tasksReminderSync", default: false)
+    static let tasksShowBadge = Key<Bool>("tasksShowBadge", default: true)
+    static let tasksRepeatReminder = Key<Bool>("tasksRepeatReminder", default: true)
+    static let tasksRepeatMinutes = Key<Int>("tasksRepeatMinutes", default: 60)
+
+    // MARK: Track change toast
+    static let trackChangeToast = Key<Bool>("trackChangeToast", default: true)
+    static let trackChangeToastDuration = Key<Double>("trackChangeToastDuration", default: 4)
+
+    // MARK: Download progress
+    static let downloadActivity = Key<Bool>("downloadActivity", default: true)
+    static let downloadWatchBrowsers = Key<Bool>("downloadWatchBrowsers", default: true)
+    static let downloadWatchFinder = Key<Bool>("downloadWatchFinder", default: true)
+    static let downloadWatchAirDrop = Key<Bool>("downloadWatchAirDrop", default: true)
+
+    // MARK: Buddy
+    static let buddyEnabled = Key<Bool>("buddyEnabled", default: true)
+    /// Roam the whole menu bar instead of staying around the notch.
+    static let buddyMenuBar = Key<Bool>("buddyMenuBar", default: true)
+    static let buddyName = Key<String>("buddyName", default: "Brotato")
+    /// Hex RGB of the body.
+    static let buddyColor = Key<String>("buddyColor", default: "#C99A5B")
+    static let buddyReactsToEvents = Key<Bool>("buddyReactsToEvents", default: true)
+    static let buddyClickable = Key<Bool>("buddyClickable", default: true)
+    static let buddyAccessory = Key<String>("buddyAccessory", default: "none")
+
+    // MARK: Drop zones
+    static let dropZoneCopyPath = Key<Bool>("dropZoneCopyPath", default: true)
+
+    // MARK: Onboarding
+    /// Version of the feature tour the user has seen.
+    static let featureTourSeen = Key<Int>("featureTourSeen", default: 0)
 
     // MARK: Notifications
     /// Off by default: mirroring banners needs Accessibility access.

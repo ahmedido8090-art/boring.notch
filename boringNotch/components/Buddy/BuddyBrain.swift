@@ -1,0 +1,435 @@
+//
+//  BuddyBrain.swift
+//  boringNotch
+//
+//  The buddy's behaviour: a tiny state machine that decides what the
+//  Brotato-style character is doing (walking along the notch, sleeping,
+//  hanging from the bottom edge, dancing…) and where he is. Everything is
+//  driven by wall-clock time so it plays the same at any frame rate.
+//
+
+import Foundation
+import SwiftUI
+
+/// What is going on around the buddy this frame.
+struct BuddyWorld: Equatable {
+    enum Mode: Equatable {
+        /// Idle notch: the ears are free, he roams there.
+        case roam
+        /// Something else (music…) owns the ears: he hangs from the bottom corner.
+        case perch
+    }
+
+    var mode: Mode
+    var width: CGFloat
+    var height: CGFloat
+    var notchWidth: CGFloat
+    /// Space under the notch he has to hang below (visualizer bars).
+    var clearance: CGFloat
+    var music: Bool
+    var alert: Bool
+    var curious: Bool
+    var reacts: Bool
+    var canHang: Bool
+    /// Seconds since the user last touched the mouse or keyboard.
+    var userIdle: TimeInterval = 0
+}
+
+final class BuddyBrain: @unchecked Sendable {
+    enum Pose: Equatable {
+        case stand, walk, sleep, wave, jump, hang, dance, gasp, peek
+        case sit, ball, eat, stretch, spin, fish, read
+        /// Picked up by the pointer.
+        case held
+        /// Everything on the list is done.
+        case cheer
+    }
+
+    // Frame outputs.
+    private(set) var pose: Pose = .stand
+    /// Offset from the notch's centre line.
+    private(set) var x: CGFloat = 0
+    /// 0 = standing in the ear, 1 = hanging below the bottom edge.
+    private(set) var hangBlend: CGFloat = 0
+    /// Extra vertical lift (jumps), positive = up.
+    private(set) var lift: CGFloat = 0
+    private(set) var facing: CGFloat = 1
+    private(set) var walkPhase: CGFloat = 0
+    private(set) var bubble: String?
+    private(set) var lookAtCenter = false
+    /// 0 = standing in the bar, 1 = sitting on its bottom edge (legs dangling).
+    private(set) var lowerBlend: CGFloat = 0
+    private(set) var poseStart: TimeInterval = 0
+    /// Body-centre y (from the bar's top) while he is being carried.
+    private(set) var heldY: CGFloat = 0
+    var isHeld: Bool { pose == .held }
+
+    private var last: TimeInterval = 0
+    private var until: TimeInterval = 0
+    private var target: CGFloat = 0
+    private var jumpStart: TimeInterval = -10
+    private var bubbleUntil: TimeInterval = 0
+    private var lastInteraction: TimeInterval = 0
+    private var wantHang = false
+    private var lastAlert = false
+    private var lastCurious = false
+    private var seeded = false
+    private var mode: BuddyWorld.Mode = .roam
+
+    private static let jumpLength: TimeInterval = 0.55
+
+    // MARK: Input
+
+    /// Everything on the task list is done.
+    func celebrate() {
+        say("🎉", now: last, seconds: 6)
+        wantHang = false
+        if !goOutThen(.cheer, seconds: 4.2) {
+            set(.cheer, until: last + 4.2)
+            lastCheerJump = last - 1
+        }
+    }
+
+    func beginHold(x newX: CGFloat, y: CGFloat) {
+        wantHang = false
+        pendingHang = false
+        pendingPeek = false
+        x = newX
+        heldY = y
+        set(.held, until: .greatestFiniteMagnitude)
+        say("!", now: last, seconds: 0.8)
+    }
+
+    func moveHold(x newX: CGFloat, y: CGFloat) {
+        if abs(newX - x) > 0.5 { facing = newX > x ? 1 : -1 }
+        x = newX
+        heldY = y
+    }
+
+    /// Let go. `hangs` = dropped just under the bar, so he grabs its edge.
+    func endHold(world: BuddyWorld, hangs: Bool) {
+        let r = radius(for: world)
+        let notchHalf = world.notchWidth / 2
+        // Not behind the notch.
+        if abs(x) < notchHalf + r * 2 { x = (x < 0 ? -1 : 1) * (notchHalf + r * 2.2) }
+        lastInteraction = last
+        nextActivityAt = last + 15
+        if hangs && world.canHang {
+            wantHang = true
+            hangBlend = 1
+            set(.hang, until: last + Double.random(in: 5...8))
+        } else {
+            hangBlend = 0
+            lowerBlend = 0
+            startJump(last)
+            set(.stand, until: last + 2.5)
+        }
+    }
+
+
+    func debugForce(_ name: String, seconds: TimeInterval) {
+        let map: [String: Pose] = ["sleep": .sleep, "read": .read, "fish": .fish, "sit": .sit, "ball": .ball, "eat": .eat, "stretch": .stretch, "spin": .spin, "hang": .hang, "dance": .dance]
+        guard let p = map[name] else { return }
+        if p == .sleep { debugKeepAsleepUntil = last + 25 }
+        if p == .hang { wantHang = true; set(p, until: last + seconds); return }
+        if !goOutThen(p, seconds: seconds) { set(p, until: last + seconds) }
+    }
+
+    /// A click on the buddy.
+    func poke(now: TimeInterval, name: String) {
+        lastInteraction = now
+        let roll = Int.random(in: 0..<3)
+        if pose == .sleep {
+            say("!", now: now, seconds: 1)
+            startJump(now)
+            set(.stand, until: now + 1.2)
+        } else if roll == 0 {
+            say("♥", now: now, seconds: 1.6)
+            startJump(now)
+            set(.wave, until: now + 1.6)
+        } else if roll == 1 {
+            say(name, now: now, seconds: 1.8)
+            set(.wave, until: now + 1.8)
+        } else {
+            say("✦", now: now, seconds: 1.3)
+            startJump(now)
+            set(.jump, until: now + 0.7)
+        }
+    }
+
+    // MARK: Step
+
+    func step(now: TimeInterval, world: BuddyWorld) {
+        let dt = last == 0 ? 0.016 : min(max(now - last, 0), 0.1)
+        last = now
+        if !seeded {
+            seeded = true
+            lastInteraction = now
+            x = world.mode == .roam ? -(world.width / 2) + 14 : world.width / 2 - 14
+            set(.stand, until: now + 1)
+        }
+
+        if mode != world.mode {
+            mode = world.mode
+            hangBlend = world.mode == .perch ? 1 : 0
+            set(world.mode == .perch ? .hang : .stand, until: now + 1)
+        }
+
+        let r = radius(for: world)
+        let half = world.width / 2
+        let minX = -half + r * 1.95 + 2
+        let maxX = half - r * 1.95 - 2
+
+        // Nobody around for 10 seconds: lie down. Any activity wakes him.
+        cachedNotchHalf = world.notchWidth / 2
+        cachedR = radius(for: world)
+        if world.userIdle >= 10, pose != .sleep, pose != .hang, !world.alert {
+            if !inNotchZone {
+                set(.sleep, until: .greatestFiniteMagnitude)
+                wantHang = false
+            } else if pose != .walk {
+                _ = goOutThen(.sleep, seconds: .greatestFiniteMagnitude)
+            }
+        } else if pose == .sleep, world.userIdle < 1.5, now > debugKeepAsleepUntil {
+            say("!", now: now, seconds: 1.0)
+            startJump(now)
+            set(.stand, until: now + 2.5)
+            nextActivityAt = now + 20
+        }
+
+        // Reactions come first.
+        if world.reacts, pose != .held {
+            if world.alert, !lastAlert {
+                say("!", now: now, seconds: 1.4)
+                startJump(now)
+                set(world.mode == .roam ? .gasp : .hang, until: now + 1.4)
+            }
+            if world.curious, !lastCurious, world.mode == .roam {
+                say("?", now: now, seconds: 1.8)
+                startJump(now)
+                set(.gasp, until: now + 1.6)
+            }
+        }
+        lastAlert = world.alert
+        lastCurious = world.curious
+
+        if pose == .held {
+            x = min(max(x, minX), maxX)
+            walkPhase += CGFloat(dt) * 7
+            lift = 0
+            return
+        }
+        if pose == .cheer {
+            if now - lastCheerJump > 0.62 { startJump(now); lastCheerJump = now }
+            if now > until { set(.stand, until: now + 3); nextActivityAt = now + 20 }
+        }
+
+        switch world.mode {
+        case .perch:
+            perchStep(now: now, dt: dt, world: world, maxX: maxX)
+        case .roam:
+            roamStep(now: now, dt: dt, world: world, minX: minX, maxX: maxX, r: r)
+        }
+
+        // Jump arc.
+        let jt = now - jumpStart
+        lift = jt >= 0 && jt < Self.jumpLength
+            ? CGFloat(sin(jt / Self.jumpLength * .pi)) * r * 1.6
+            : 0
+        if bubble != nil, now > bubbleUntil { bubble = nil }
+    }
+
+    private func perchStep(now: TimeInterval, dt: TimeInterval, world: BuddyWorld, maxX: CGFloat) {
+        // Settle in the bottom-right corner; dance while music plays.
+        let home = maxX
+        x += (home - x) * min(1, CGFloat(dt) * 4)
+        hangBlend += (1 - hangBlend) * min(1, CGFloat(dt) * 6)
+        facing = -1
+        lowerBlend = 0
+        if now > until {
+            set(world.music && world.reacts ? .dance : .hang, until: now + 0.5)
+        } else if pose == .hang, world.music, world.reacts {
+            set(.dance, until: now + 0.5)
+        } else if pose == .dance, !world.music {
+            set(.hang, until: now + 0.5)
+        }
+    }
+
+    private func roamStep(now: TimeInterval, dt: TimeInterval, world: BuddyWorld, minX: CGFloat, maxX: CGFloat, r: CGFloat) {
+        let notchHalf = world.notchWidth / 2
+        lookAtCenter = pose == .peek || pose == .gasp && world.curious
+
+        let lowerGoal: CGFloat = (pose == .sit || pose == .fish) && world.canHang ? 1 : 0
+        lowerBlend += (lowerGoal - lowerBlend) * min(1, CGFloat(dt) * 5)
+        if abs(lowerGoal - lowerBlend) < 0.01 { lowerBlend = lowerGoal }
+
+        // Hang transition runs on its own clock.
+        let hangGoal: CGFloat = (wantHang && world.canHang) ? 1 : 0
+        hangBlend += (hangGoal - hangBlend) * min(1, CGFloat(dt) * 5)
+        if abs(hangGoal - hangBlend) < 0.01 { hangBlend = hangGoal }
+        if !world.canHang, wantHang { wantHang = false }
+
+        switch pose {
+        case .walk:
+            let inCenter = abs(x) < notchHalf + r * 0.3
+            let speed: CGFloat = inCenter ? 62 : (world.width > 900 ? 34 : 20)
+            let delta = target - x
+            if abs(delta) <= speed * CGFloat(dt) + 0.2 {
+                x = target
+                finishAction(now: now, world: world, minX: minX, maxX: maxX, r: r)
+            } else {
+                let dir: CGFloat = delta > 0 ? 1 : -1
+                x += dir * speed * CGFloat(dt)
+                facing = dir
+                walkPhase += CGFloat(dt) * (inCenter ? 16 : 9)
+            }
+        case .hang:
+            // Swings gently; may wander along the edge.
+            if now > until { finishAction(now: now, world: world, minX: minX, maxX: maxX, r: r) }
+        case .cheer:
+            break
+        default:
+            if now > until { finishAction(now: now, world: world, minX: minX, maxX: maxX, r: r) }
+        }
+        x = min(max(x, minX), maxX)
+    }
+
+    /// Picks the next thing to do.
+    private func finishAction(now: TimeInterval, world: BuddyWorld, minX: CGFloat, maxX: CGFloat, r: CGFloat) {
+        let notchHalf = world.notchWidth / 2
+
+        if pose == .hang, wantHang {
+            // Let go and drop back into the ear.
+            wantHang = false
+            set(.stand, until: now + 0.8)
+            return
+        }
+
+        var options: [(Int, () -> Void)] = []
+        let canAct = now >= nextActivityAt
+        let activity: (@escaping () -> Void) -> () -> Void = { body in
+            return {
+                self.nextActivityAt = now + Double.random(in: 30...55)
+                body()
+            }
+        }
+        options.append((40, { self.set(.stand, until: now + Double.random(in: 5...11)); self.facing = [-1, 1].randomElement()! }))
+        options.append((26, {
+            // Stay in the ear we are in.
+            let leftEar = self.x < 0
+            let lo = leftEar ? minX : notchHalf + r
+            let hi = leftEar ? -notchHalf - r : maxX
+            guard hi > lo else { return self.set(.stand, until: now + 2) }
+            self.target = CGFloat.random(in: lo...hi)
+            self.set(.walk, until: now + 60)
+        }))
+        options.append((2, {
+            // Rarely: cross behind the notch to the other ear.
+            let toRight = self.x < 0
+            let lo = toRight ? notchHalf + r : minX
+            let hi = toRight ? maxX : -notchHalf - r
+            guard hi > lo else { return self.set(.stand, until: now + 2) }
+            self.target = CGFloat.random(in: lo...hi)
+            self.set(.walk, until: now + 60)
+        }))
+        if canAct {
+            options.append((8, activity {
+                // Peek out from behind the notch.
+                let side: CGFloat = self.x < 0 ? -1 : 1
+                self.target = side * (notchHalf + r * 0.55)
+                self.facing = -side
+                self.set(.walk, until: now + 60)
+                self.pendingPeek = true
+            }))
+            options.append((5, activity { self.startJump(now); self.set(.jump, until: now + 0.7) }))
+            options.append((5, activity { self.set(.wave, until: now + 2.0) }))
+            if world.music && world.reacts {
+                options.append((30, activity { self.set(.dance, until: now + Double.random(in: 6...10)) }))
+            }
+            if world.canHang {
+                options.append((7, activity {
+                    // Walk to a nearby spot first, then climb down — never a jump cut.
+                    var t = min(max(self.x + CGFloat.random(in: -260...260), minX), maxX)
+                    let keepOut = notchHalf + r * 3
+                    if abs(t) < keepOut { t = (t < 0 ? -1 : 1) * keepOut }
+                    self.target = t
+                    self.pendingHang = true
+                    self.set(.walk, until: now + 60)
+                }))
+                options.append((9, activity { self.set(.sit, until: now + Double.random(in: 8...14)) }))
+                options.append((5, activity { self.set(.fish, until: now + Double.random(in: 14...20)) }))
+            }
+            options.append((7, activity { self.set(.ball, until: now + Double.random(in: 6...9)) }))
+            options.append((6, activity { self.set(.eat, until: now + Double.random(in: 5...7)) }))
+            options.append((5, activity { self.set(.stretch, until: now + 2.6) }))
+            options.append((4, activity { self.startJump(now); self.set(.spin, until: now + 1.15) }))
+            options.append((5, activity { self.set(.read, until: now + Double.random(in: 8...13)) }))
+        }
+        if pose == .walk, let (p, seconds) = pendingPose {
+            pendingPose = nil
+            set(p, until: seconds == .greatestFiniteMagnitude ? seconds : now + seconds)
+            if p == .cheer { startJump(now); lastCheerJump = now }
+            return
+        }
+        if pose == .walk, pendingHang {
+            pendingHang = false
+            wantHang = true
+            set(.hang, until: now + Double.random(in: 5...9))
+            return
+        }
+        if pose == .walk, pendingPeek {
+            pendingPeek = false
+            set(.peek, until: now + Double.random(in: 2.5...4.5))
+            return
+        }
+        pendingPeek = false
+
+        let total = options.reduce(0) { $0 + $1.0 }
+        var roll = Int.random(in: 0..<total)
+        for (weight, action) in options {
+            if roll < weight { action(); return }
+            roll -= weight
+        }
+    }
+
+    private var pendingPeek = false
+    /// Fancy activities are spaced out so he is calm most of the time.
+    private var nextActivityAt: TimeInterval = 0
+    private var lastCheerJump: TimeInterval = -10
+    private var debugKeepAsleepUntil: TimeInterval = 0
+    private var cachedNotchHalf: CGFloat = 0
+    private var cachedR: CGFloat = 8
+    private var pendingPose: (Pose, TimeInterval)?
+
+    private var zone: CGFloat { cachedNotchHalf + cachedR * 2 }
+    private var inNotchZone: Bool { abs(x) < zone }
+
+    /// If he is hidden behind the notch, walk out first and then do `pose`.
+    private func goOutThen(_ pose: Pose, seconds: TimeInterval) -> Bool {
+        guard inNotchZone else { return false }
+        let side: CGFloat = x < 0 ? -1 : 1
+        target = side * (zone + cachedR * 0.8)
+        facing = side
+        pendingPose = (pose, seconds)
+        set(.walk, until: .greatestFiniteMagnitude)
+        return true
+    }
+    private var pendingHang = false
+
+    private func set(_ new: Pose, until time: TimeInterval) {
+        pose = new
+        poseStart = last
+        until = time
+    }
+
+    private func startJump(_ now: TimeInterval) { jumpStart = now }
+
+    private func say(_ text: String, now: TimeInterval, seconds: TimeInterval) {
+        bubble = text
+        bubbleUntil = now + seconds
+    }
+
+    func radius(for world: BuddyWorld) -> CGFloat {
+        min(max((world.height - 4) / 3.1, 5), 9)
+    }
+}

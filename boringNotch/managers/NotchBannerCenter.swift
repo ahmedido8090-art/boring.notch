@@ -48,10 +48,36 @@ struct DeviceBanner: Equatable {
     var battery: Battery
 }
 
+/// A banner that is not a system notification or a device: the track-change
+/// toast and the daily task prompts.
+struct CustomBanner: Equatable {
+    enum Kind: Equatable {
+        case track
+        case tasksPlan
+        case tasksReview
+        case tasksDone
+    }
+
+    let kind: Kind
+    let title: String
+    let subtitle: String?
+    /// SF Symbol used when there is no artwork.
+    let symbol: String
+    var artwork: NSImage?
+    /// Accent colour of the glow ring (track toast uses the album colour).
+    var accent: NSColor?
+
+    static func == (lhs: CustomBanner, rhs: CustomBanner) -> Bool {
+        lhs.kind == rhs.kind && lhs.title == rhs.title && lhs.subtitle == rhs.subtitle
+            && lhs.symbol == rhs.symbol && lhs.artwork === rhs.artwork && lhs.accent == rhs.accent
+    }
+}
+
 struct NotchBanner: Identifiable, Equatable {
     enum Content: Equatable {
         case notification(SystemNotification)
         case device(DeviceBanner)
+        case custom(CustomBanner)
     }
 
     enum Priority: Int, Comparable {
@@ -85,6 +111,15 @@ struct NotchBanner: Identifiable, Equatable {
         if case .device = content { return true }
         return false
     }
+
+    var custom: CustomBanner? {
+        if case .custom(let c) = content { return c }
+        return nil
+    }
+
+    /// Everything but a system notification has no other presentation, so it
+    /// drops whatever the notification style is.
+    var alwaysDrops: Bool { notification == nil }
 }
 
 @MainActor
@@ -179,8 +214,8 @@ final class NotchBannerCenter: ObservableObject {
 
     /// Opening the notch gives informational banners nowhere to live.
     func dismissInformational() {
-        queue.removeAll { $0.isDevice }
-        if active?.isDevice == true { dismissActive() }
+        queue.removeAll { $0.isDevice || $0.custom != nil }
+        if active?.isDevice == true || active?.custom != nil { dismissActive() }
     }
 
     func clearNotifications() {
