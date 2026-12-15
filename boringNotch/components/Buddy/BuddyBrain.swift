@@ -214,6 +214,11 @@ final class BuddyBrain: @unchecked Sendable {
     func step(now: TimeInterval, world: BuddyWorld) {
         let dt = last == 0 ? 0.016 : min(max(now - last, 0), 0.1)
         last = now
+        if !seeded, world.mode == .roam, world.width / 2 - world.notchWidth / 2 < radius(for: world) * 3.2 {
+            // The ears are still growing out of the notch: wait, or he would
+            // be placed (and clamped) inside it and never seen.
+            return
+        }
         if !seeded {
             seeded = true
             lastInteraction = now
@@ -360,6 +365,24 @@ final class BuddyBrain: @unchecked Sendable {
         if abs(hangGoal - hangBlend) < 0.01 { hangBlend = hangGoal }
         if !world.canHang, wantHang { wantHang = false }
 
+        // He must never loiter behind the notch (it hides him completely). That
+        // happened when the ear shrank/grew under him (hover, music, the width
+        // animating) and left him clamped in the middle. Once the ears have
+        // room again, get him out — or slide his bed out with him.
+        let hiddenZone = notchHalf + r * 1.2
+        let earRoom = world.width / 2 - notchHalf
+        if abs(x) < hiddenZone, earRoom > r * 3.2, pose != .held, pose != .peek, pose != .walk, hangBlend < 0.5 {
+            let side: CGFloat = x < 0 ? -1 : (x > 0 ? 1 : (facing < 0 ? -1 : 1))
+            if pose == .sleep {
+                x += (bedSpot() - x) * min(1, CGFloat(dt) * 6)
+            } else {
+                pendingPose = nil
+                target = side * (hiddenZone + r * 1.2)
+                facing = side
+                set(.walk, until: .greatestFiniteMagnitude)
+            }
+        }
+
         switch pose {
         case .walk:
             let inCenter = abs(x) < notchHalf + r * 0.3
@@ -382,7 +405,9 @@ final class BuddyBrain: @unchecked Sendable {
         default:
             if now > until { finishAction(now: now, world: world, minX: minX, maxX: maxX, r: r) }
         }
-        x = min(max(x, minX), maxX)
+        // While the ears are still narrow (notch growing back) keep his place
+        // rather than squashing him into the notch.
+        if world.width / 2 - notchHalf > r * 3.2 { x = min(max(x, minX), maxX) }
     }
 
     /// Picks the next thing to do.
@@ -408,17 +433,18 @@ final class BuddyBrain: @unchecked Sendable {
         options.append((26, {
             // Stay in the ear we are in.
             let leftEar = self.x < 0
-            let lo = leftEar ? minX : notchHalf + r
-            let hi = leftEar ? -notchHalf - r : maxX
+            let lo = leftEar ? minX : notchHalf + r * 1.5
+            let hi = leftEar ? -notchHalf - r * 1.5 : maxX
             guard hi > lo else { return self.set(.stand, until: now + 2) }
             self.target = CGFloat.random(in: lo...hi)
             self.set(.walk, until: now + 60)
         }))
         options.append((2, {
-            // Rarely: cross behind the notch to the other ear.
+            // Rarely: cross behind the notch to the other ear. He walks
+            // straight through (fast in the middle) and never stops inside.
             let toRight = self.x < 0
-            let lo = toRight ? notchHalf + r : minX
-            let hi = toRight ? maxX : -notchHalf - r
+            let lo = toRight ? notchHalf + r * 1.5 : minX
+            let hi = toRight ? maxX : -notchHalf - r * 1.5
             guard hi > lo else { return self.set(.stand, until: now + 2) }
             self.target = CGFloat.random(in: lo...hi)
             self.set(.walk, until: now + 60)

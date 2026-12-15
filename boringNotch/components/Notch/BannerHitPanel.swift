@@ -121,28 +121,95 @@ final class BannerHitPanel {
 }
 
 private struct BannerHitView: View {
+    @ObservedObject private var interaction = BannerInteraction.shared
+    @ObservedObject private var center = NotchBannerCenter.shared
+    @ObservedObject private var music = MusicManager.shared
+
+    private var trackBanner: CustomBanner? {
+        if let c = center.active?.custom, c.kind == .track { return c }
+        return nil
+    }
+
     var body: some View {
-        // Not fully clear: a window with no visible pixels there would pass
-        // events straight through again.
-        RoundedRectangle(cornerRadius: 28)
-            .fill(Color.black.opacity(0.01))
-            .contentShape(RoundedRectangle(cornerRadius: 28))
-            .onHover { BannerInteraction.shared.setHover($0) }
-            .onTapGesture { BannerInteraction.shared.tap() }
-            // Mouse drag up.
-            .gesture(
-                DragGesture(minimumDistance: 6)
-                    .onChanged { BannerInteraction.shared.swipeChanged(max(0, -$0.translation.height)) }
-                    .onEnded { _ in BannerInteraction.shared.swipeEnded() }
-            )
-            // Two-finger swipe up (respects the app's gesture direction setting).
-            .scrollPanGesture(direction: .up, threshold: 2) { travel, phase in
-                if phase == .ended {
-                    BannerInteraction.shared.swipeEnded()
-                } else {
-                    BannerInteraction.shared.swipeChanged(travel)
+        ZStack {
+            // Not fully clear: a window with no visible pixels there would pass
+            // events straight through again.
+            RoundedRectangle(cornerRadius: 28)
+                .fill(Color.black.opacity(0.01))
+            if interaction.hovering, let banner = trackBanner {
+                MediaControlsPill(banner: banner, music: music)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: interaction.hovering)
+        .contentShape(RoundedRectangle(cornerRadius: 28))
+        .onHover { BannerInteraction.shared.setHover($0) }
+        .onTapGesture { BannerInteraction.shared.tap() }
+        // Mouse drag up.
+        .gesture(
+            DragGesture(minimumDistance: 6)
+                .onChanged { BannerInteraction.shared.swipeChanged(max(0, -$0.translation.height)) }
+                .onEnded { _ in BannerInteraction.shared.swipeEnded() }
+        )
+        // Two-finger swipe up (respects the app's gesture direction setting).
+        .scrollPanGesture(direction: .up, threshold: 2) { travel, phase in
+            if phase == .ended {
+                BannerInteraction.shared.swipeEnded()
+            } else {
+                BannerInteraction.shared.swipeChanged(travel)
+            }
+        }
+    }
+}
+
+/// Shown over a track toast while the pointer is on it: transport controls
+/// (and a like button for players that support it, e.g. Spotify).
+private struct MediaControlsPill: View {
+    let banner: CustomBanner
+    @ObservedObject var music: MusicManager
+
+    private var accent: Color { banner.accent.map { Color(nsColor: $0) } ?? .white }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let art = banner.artwork {
+                Image(nsImage: art)
+                    .resizable().scaledToFill()
+                    .frame(width: 42, height: 42)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(banner.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                if let sub = banner.subtitle {
+                    Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
             }
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                if music.canFavoriteTrack {
+                    control(music.isFavoriteTrack ? "heart.fill" : "heart", tint: music.isFavoriteTrack ? accent : .white, size: 14) {
+                        music.toggleFavoriteTrack()
+                    }
+                }
+                control("backward.fill", size: 14) { music.previousTrack() }
+                control(music.isPlaying ? "pause.fill" : "play.fill", size: 18) { music.togglePlay() }
+                control("forward.fill", size: 14) { music.nextTrack() }
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 28).fill(Color.black))
+    }
+
+    private func control(_ symbol: String, tint: Color = .white, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
