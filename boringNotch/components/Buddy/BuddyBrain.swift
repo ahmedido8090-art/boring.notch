@@ -8,6 +8,8 @@
 //  driven by wall-clock time so it plays the same at any frame rate.
 //
 
+import AppKit
+import Defaults
 import Foundation
 import SwiftUI
 
@@ -33,12 +35,61 @@ struct BuddyWorld: Equatable {
     var canHang: Bool
     /// Seconds since the user last touched the mouse or keyboard.
     var userIdle: TimeInterval = 0
+    /// What kind of app is in front (coding, reading…).
+    var appMode: BuddyAppMode = .none
+}
+
+enum BuddyAppMode: Equatable { case none, coding, reading }
+
+/// Watches the frontmost app and sorts it into something the buddy can act out.
+@MainActor
+final class BuddyAppWatcher {
+    static let shared = BuddyAppWatcher()
+    private(set) var mode: BuddyAppMode = .none
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        update(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { self?.update(app) }
+        }
+    }
+
+    private func update(_ app: NSRunningApplication?) {
+        guard let app else { return }
+        // Our own windows (settings…) don't change what he is doing.
+        if app.bundleIdentifier == Bundle.main.bundleIdentifier { return }
+        mode = Self.classify(bundle: app.bundleIdentifier ?? "", name: app.localizedName ?? "")
+    }
+
+    static func classify(bundle: String, name: String) -> BuddyAppMode {
+        let b = bundle.lowercased(), n = name.lowercased()
+        let codeBundles = ["com.microsoft.vscode", "com.apple.dt.xcode", "com.apple.terminal", "com.googlecode.iterm2",
+                           "com.mitchellh.ghostty", "dev.warp.warp", "net.kovidgoyal.kitty", "org.alacritty",
+                           "com.github.wez.wezterm", "dev.zed.zed", "com.panic.nova", "com.sublimetext",
+                           "com.jetbrains.", "com.google.android.studio", "com.todesktop.230313mzl4w4u92",
+                           "com.exafunction.windsurf", "com.vscodium", "com.apple.scripteditor"]
+        let codeNames = ["visual studio code", "cursor", "windsurf", "xcode", "terminal", "iterm", "ghostty", "warp", "zed", "intellij", "pycharm", "webstorm", "android studio", "sublime", "vscodium"]
+        if codeBundles.contains(where: { b.hasPrefix($0) }) || codeNames.contains(where: { n == $0 || n.hasPrefix($0 + " ") }) { return .coding }
+        let readBundles = ["com.apple.preview", "com.apple.ibooksx", "com.amazon.kindle", "com.adobe.acrobat", "com.adobe.reader",
+                           "net.sourceforge.skim-app", "org.zotero", "net.kovidgoyal.calibre", "com.apple.news"]
+        let readNames = ["pdf", "acrobat", "kindle", "books", "preview", "skim", "zotero", "calibre", "readwise", "reeder"]
+        if readBundles.contains(where: { b.hasPrefix($0) }) || b.contains("pdf") || readNames.contains(where: { n.contains($0) }) { return .reading }
+        return .none
+    }
 }
 
 final class BuddyBrain: @unchecked Sendable {
     enum Pose: Equatable {
         case stand, walk, sleep, wave, jump, hang, dance, gasp, peek
         case sit, ball, eat, stretch, spin, fish, read
+        /// Typing on a little laptop (a code editor is in front).
+        case code
         /// Picked up by the pointer.
         case held
         /// Everything on the list is done.
@@ -128,7 +179,7 @@ final class BuddyBrain: @unchecked Sendable {
 
 
     func debugForce(_ name: String, seconds: TimeInterval) {
-        let map: [String: Pose] = ["sleep": .sleep, "read": .read, "fish": .fish, "sit": .sit, "ball": .ball, "eat": .eat, "stretch": .stretch, "spin": .spin, "hang": .hang, "dance": .dance]
+        let map: [String: Pose] = ["sleep": .sleep, "read": .read, "fish": .fish, "sit": .sit, "ball": .ball, "eat": .eat, "stretch": .stretch, "spin": .spin, "hang": .hang, "dance": .dance, "code": .code]
         guard let p = map[name] else { return }
         if p == .sleep { debugKeepAsleepUntil = last + 25 }
         if p == .hang { wantHang = true; set(p, until: last + seconds); return }
@@ -185,11 +236,10 @@ final class BuddyBrain: @unchecked Sendable {
         cachedNotchHalf = world.notchWidth / 2
         cachedR = radius(for: world)
         if world.userIdle >= 10, pose != .sleep, pose != .hang, pose != .held, !world.alert {
-            // Walk to the middle of the notch and curl up inside it.
-            if abs(x) < 1, pose != .walk {
-                x = 0
-                set(.sleep, until: .greatestFiniteMagnitude)
-                wantHang = false
+            // Walk to a bed just beside the notch (left or right) and lie down.
+            if abs(x - bedSpot()) < 1, pose != .walk {
+                x = bedSpot()
+                lieDown()
             } else if pendingPose?.0 != .sleep {
                 goToNotchThenSleep()
             }
@@ -200,6 +250,7 @@ final class BuddyBrain: @unchecked Sendable {
         } else if pose == .sleep, world.userIdle < 1.5, now > debugKeepAsleepUntil {
             say("!", now: now, seconds: 1.0)
             startJump(now)
+            lastInteraction = now
             if !goOutThen(.stand, seconds: 2.5) { set(.stand, until: now + 2.5) }
             nextActivityAt = now + 20
         }
@@ -231,6 +282,8 @@ final class BuddyBrain: @unchecked Sendable {
             if now > until { set(.stand, until: now + 3); nextActivityAt = now + 20 }
         }
 
+        appReaction(now: now, world: world)
+
         switch world.mode {
         case .perch:
             perchStep(now: now, dt: dt, world: world, maxX: maxX)
@@ -245,6 +298,37 @@ final class BuddyBrain: @unchecked Sendable {
             : 0
         if bubble != nil, now > bubbleUntil { bubble = nil }
     }
+
+    /// Acts out the app in front: codes in editors, reads in PDF/book apps.
+    private func appReaction(now: TimeInterval, world: BuddyWorld) {
+        let mode: BuddyAppMode = (Defaults[.buddyReactsToApps] && world.mode == .roam) ? world.appMode : .none
+        if mode != seenAppMode { seenAppMode = mode; appModeSince = now }
+        let wanted: Pose? = mode == .coding ? .code : (mode == .reading ? .read : nil)
+
+        // He is already acting it out: stay until the app changes.
+        if appDriven {
+            if pose != .code && pose != .read { appDriven = false }
+            else if pose != wanted {
+                appDriven = false
+                set(.stand, until: now + 1.5)
+            } else { until = .greatestFiniteMagnitude }
+            return
+        }
+        guard let wanted, now - appModeSince > 2.5, now - lastInteraction > 4, pendingPose == nil else { return }
+        if pose == wanted { appDriven = true; until = .greatestFiniteMagnitude; return }
+        let busy: [Pose] = [.sleep, .held, .hang, .cheer, .gasp, .jump, .dance]
+        guard !busy.contains(pose), world.userIdle < 10, !world.alert else { return }
+        if inNotchZone {
+            if pose != .walk { _ = goOutThen(wanted, seconds: .greatestFiniteMagnitude) }
+            return
+        }
+        guard pose != .walk else { return }
+        set(wanted, until: .greatestFiniteMagnitude)
+        appDriven = true
+    }
+    private var seenAppMode: BuddyAppMode = .none
+    private var appModeSince: TimeInterval = 0
+    private var appDriven = false
 
     private func perchStep(now: TimeInterval, dt: TimeInterval, world: BuddyWorld, maxX: CGFloat) {
         // Settle in the bottom-right corner; dance while music plays.
@@ -375,6 +459,8 @@ final class BuddyBrain: @unchecked Sendable {
         if pose == .walk, let (p, seconds) = pendingPose {
             pendingPose = nil
             set(p, until: seconds == .greatestFiniteMagnitude ? seconds : now + seconds)
+            if p == .sleep { facing = x < 0 ? -1 : 1 }
+            if p == .code || p == .read { appDriven = true }
             if p == .cheer { startJump(now); lastCheerJump = now }
             return
         }
@@ -421,16 +507,27 @@ final class BuddyBrain: @unchecked Sendable {
         set(.walk, until: .greatestFiniteMagnitude)
         return true
     }
-    /// Bed time: walk to the middle of the notch, then lie down there.
+    /// Where his bed stands: next to the notch on whichever side he is nearer.
+    private func bedSpot() -> CGFloat {
+        let side: CGFloat = x < 0 ? -1 : (x > 0 ? 1 : (facing < 0 ? -1 : 1))
+        return side * (cachedNotchHalf + cachedR * 2.7 + 2)
+    }
+    private func lieDown() {
+        // Headboard on the side away from the notch.
+        facing = x < 0 ? -1 : 1
+        set(.sleep, until: .greatestFiniteMagnitude)
+        wantHang = false
+    }
+
+    /// Bed time: walk to the bed beside the notch, then lie down there.
     private func goToNotchThenSleep() {
-        if abs(x) < 1, pose != .walk {
-            x = 0
-            set(.sleep, until: .greatestFiniteMagnitude)
-            wantHang = false
+        if abs(x - bedSpot()) < 1, pose != .walk {
+            x = bedSpot()
+            lieDown()
             return
         }
-        target = 0
-        facing = x < 0 ? 1 : -1
+        target = bedSpot()
+        facing = target > x ? 1 : -1
         pendingPose = (.sleep, .greatestFiniteMagnitude)
         wantHang = false
         set(.walk, until: .greatestFiniteMagnitude)

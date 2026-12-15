@@ -98,6 +98,7 @@ struct BuddySettingsView: View {
                 Defaults.Toggle(key: .buddyMenuBar) { Text("Roam the whole menu bar") }
                 Defaults.Toggle(key: .buddyReactsToEvents) { Text("React to events") }
                 Defaults.Toggle(key: .buddyClickable) { Text("Click to interact") }
+                Defaults.Toggle(key: .buddyReactsToApps) { Text("React to the app I'm using") }
             } header: {
                 Text("Behaviour")
             } footer: {

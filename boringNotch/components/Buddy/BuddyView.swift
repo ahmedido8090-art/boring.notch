@@ -87,6 +87,7 @@ enum BuddyPainter {
         case .hang: sway = CGFloat(sin(time * 1.6)) * r * 0.12
         case .sleep: bob = CGFloat(sin(time * 1.6)) * r * 0.04; squash = 0.92
         case .stand, .peek, .wave, .read: bob = CGFloat(sin(time * 2.2)) * r * 0.03
+        case .code: bob = CGFloat(sin(time * 3.1)) * r * 0.025
         case .ball: bob = -abs(CGFloat(sin(time * 5))) * r * 0.18
         case .eat: bob = abs(CGFloat(sin(time * 7))) * r * 0.04
         case .stretch:
@@ -208,6 +209,9 @@ enum BuddyPainter {
                 hand = CGPoint(x: side * r * 1.6, y: -r * 0.2)
             case .read:
                 hand = CGPoint(x: side * r * 0.7, y: r * 0.72)
+            case .code:
+                let tap = max(0, CGFloat(sin(time * 13 + (side > 0 ? 0 : 2.1)))) * r * 0.14
+                hand = CGPoint(x: side * r * 0.55, y: r * 1.12 - tap)
             case .sit:
                 hand = CGPoint(x: side * r * 1.2, y: r * 0.95)
             case .fish:
@@ -295,6 +299,17 @@ enum BuddyPainter {
             for d in [(-0.3, -0.2), (0.25, 0.15), (0.0, 0.3)] as [(CGFloat, CGFloat)] {
                 g.fill(Path(ellipseIn: CGRect(x: cx + d.0 * size - r * 0.04, y: cy + d.1 * size - r * 0.04, width: r * 0.08, height: r * 0.08)), with: .color(Color(red: 0.4, green: 0.22, blue: 0.1)))
             }
+        case .code:
+            // A little laptop seen from behind, hands tapping its base.
+            let lid = CGRect(x: -r * 0.95, y: r * 0.3, width: r * 1.9, height: r * 0.98)
+            g.fill(Path(roundedRect: lid, cornerRadius: r * 0.1), with: .color(Color(white: 0.8)))
+            g.stroke(Path(roundedRect: lid, cornerRadius: r * 0.1), with: .color(Color(white: 0.5)), lineWidth: max(0.6, r * 0.05))
+            g.fill(Path(ellipseIn: CGRect(x: -r * 0.13, y: r * 0.69, width: r * 0.26, height: r * 0.26)), with: .color(Color(white: 0.55)))
+            g.fill(Path(roundedRect: CGRect(x: -r * 1.1, y: r * 1.26, width: r * 2.2, height: r * 0.16), cornerRadius: r * 0.08), with: .color(Color(white: 0.55)))
+            for side in [-1.0, 1.0] as [CGFloat] {
+                let tap = max(0, CGFloat(sin(time * 13 + (side > 0 ? 0 : 2.1)))) * r * 0.14
+                g.fill(Path(ellipseIn: CGRect(x: side * r * 0.55 - r * 0.2, y: r * 1.12 - tap - r * 0.2, width: r * 0.4, height: r * 0.4)), with: .color(outline))
+            }
         case .read:
             let flip = sin(time * 0.9) > 0.92
             let book = CGRect(x: -r * 0.78, y: r * 0.42, width: r * 1.56, height: r * 0.95)
@@ -318,6 +333,16 @@ enum BuddyPainter {
         // ---- Floating bits (not mirrored)
         var top = ctx
         top.translateBy(x: c.x, y: c.y)
+        if pose == .code {
+            let glyphs = ["</>", "{ }", "01", "();"]
+            for i in 0..<2 {
+                let cycle = time * 0.55 + Double(i) * 0.5
+                let phase = cycle.truncatingRemainder(dividingBy: 1)
+                let text = Text(glyphs[Int(cycle) % glyphs.count]).font(.system(size: max(6, r * 0.95), weight: .bold, design: .monospaced))
+                    .foregroundColor(Color(red: 0.45, green: 1, blue: 0.55).opacity(0.9 * (1 - phase)))
+                top.draw(text, at: CGPoint(x: r * (1.5 + CGFloat(i) * 0.5) * (i == 0 ? 1 : -1), y: -r * (0.6 + CGFloat(phase) * 1.1)))
+            }
+        }
         if pose == .sleep {
             for i in 0..<3 {
                 let phase = (time * 0.5 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
@@ -513,18 +538,15 @@ struct BuddyOverlay: View {
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 let brain = sharedBrain ?? brainBox.brain
                 var live = world
-                let _ = { live.userIdle = BuddyOverlay.userIdleSeconds() }()
+                let _ = { live.userIdle = BuddyOverlay.userIdleSeconds(); live.appMode = BuddyAppWatcher.shared.mode }()
                 let _ = brain.step(now: t, world: live)
                 let cx = w / 2 + brain.x
                 let groundY = height / 2 - r * 0.4
                 let edgeY = height + clearance
                 let hangY = edgeY + r * 1.45
                 let sitY = height - r * 0.95
-                // Asleep he is tucked into the notch, slightly smaller so the whole bed fits inside.
-                let asleep = brain.pose == .sleep && !brain.isHeld
-                let rr = asleep ? r * 0.78 : r
-                let cy = asleep ? height / 2 - rr * 0.6
-                    : (brain.isHeld ? brain.heldY : groundY + (hangY - groundY) * brain.hangBlend + (sitY - groundY) * brain.lowerBlend)
+                let rr = r
+                let cy = brain.isHeld ? brain.heldY : groundY + (hangY - groundY) * brain.hangBlend + (sitY - groundY) * brain.lowerBlend
                 ZStack(alignment: .topLeading) {
                     Canvas { ctx, size in
                         var c = ctx
@@ -538,7 +560,7 @@ struct BuddyOverlay: View {
                         if mode == .perch {
                             clip = Path(CGRect(x: -20, y: height - 1, width: w + 40, height: dropRoom + 24))
                         }
-                        if !brain.isHeld, !asleep { c.clip(to: clip) }
+                        if !brain.isHeld { c.clip(to: clip) }
                         BuddyPainter.draw(
                             &c, brain: brain, center: CGPoint(x: cx, y: cy), r: rr,
                             body: BuddyColor.color(hex: colorHex),

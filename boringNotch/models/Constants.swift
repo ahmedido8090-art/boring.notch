@@ -554,6 +554,8 @@ extension Defaults.Keys {
     static let buddyColor = Key<String>("buddyColor", default: "#C99A5B")
     static let buddyReactsToEvents = Key<Bool>("buddyReactsToEvents", default: true)
     static let buddyClickable = Key<Bool>("buddyClickable", default: true)
+    /// He codes while a code editor is in front, reads while a PDF/book app is.
+    static let buddyReactsToApps = Key<Bool>("buddyReactsToApps", default: true)
     static let buddyAccessory = Key<String>("buddyAccessory", default: "none")
 
     // MARK: Drop zones

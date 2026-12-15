@@ -69,7 +69,7 @@ final class BuddyMenuBarController {
         }
         #endif
         #if DEBUG
-        for name in ["sleep", "read", "fish", "sit", "ball", "eat", "stretch", "spin", "hang", "dance"] {
+        for name in ["sleep", "read", "fish", "sit", "ball", "eat", "stretch", "spin", "hang", "dance", "code"] {
             DistributedNotificationCenter.default().addObserver(forName: .init("com.boringNotch.debug.pose.\(name)"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.brain.debugForce(name, seconds: 30) }
             }
@@ -148,7 +148,7 @@ final class BuddyMenuBarController {
     private func world() -> BuddyWorld {
         BuddyWorld(mode: .roam, width: state.width, height: state.barHeight, notchWidth: state.notchWidth, clearance: 0,
                    music: state.music, alert: state.alert, curious: false, reacts: Defaults[.buddyReactsToEvents],
-                   canHang: !state.notchOpen)
+                   canHang: !state.notchOpen, appMode: BuddyAppWatcher.shared.mode)
     }
 
     /// A small panel that sits exactly over him and takes the mouse (so a
@@ -163,7 +163,7 @@ final class BuddyMenuBarController {
         let visible = brain.isHeld || asleep || abs(brain.x) > state.notchWidth / 2 + r * 0.4
         guard visible else { grabPanel?.orderOut(nil); return }
         let cx = bar.frame.midX + brain.x
-        let cy = asleep ? state.barHeight / 2 : bodyCenterY()
+        let cy = bodyCenterY()
         let size = r * 3.6
         let width = asleep ? r * 4.2 : size
         let frame = CGRect(x: cx - width / 2, y: bar.frame.maxY - cy - size / 2, width: width, height: size)
