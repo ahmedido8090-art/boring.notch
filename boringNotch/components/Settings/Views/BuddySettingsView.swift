@@ -82,7 +82,12 @@ struct BuddySettingsView: View {
                 TextField("Name", text: $name)
                 ColorPicker("Body colour", selection: colorBinding, supportsOpacity: false)
                 Picker("Accessory", selection: $accessoryRaw) {
-                    ForEach(BuddyAccessory.allCases) { Text($0.label).tag($0.rawValue) }
+                    ForEach(BuddyAccessory.basics) { Text($0.label).tag($0.rawValue) }
+                    ForEach(BuddyAccessory.games, id: \.self) { game in
+                        Section(game) {
+                            ForEach(BuddyAccessory.outfits(for: game)) { Text($0.label).tag($0.rawValue) }
+                        }
+                    }
                 }
                 Button("Reset look") {
                     colorHex = Defaults.Keys.buddyColor.defaultValue

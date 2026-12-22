@@ -13,6 +13,7 @@ struct ShelfView: View {
     let dropInteraction: DropInteractionState
     let animation: Animation?
     @StateObject var shelfState = ShelfStateViewModel.shared
+    @Default(.shelfMode) private var shelfMode
 
     private let spacing: CGFloat = 8
 
@@ -42,8 +43,29 @@ struct ShelfView: View {
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
         guard !ShelfSelectionModel.shared.isDragging else { return false }
         dropInteraction.dropEvent = true
+        shelfMode = "files"
+        NotificationCenter.default.post(name: .buddyReact, object: nil, userInfo: ["kind": "file"])
         shelfState.load(providers)
         return true
+    }
+
+    /// Files / Clipboard, a tiny pill in the panel's corner.
+    private var modeSwitcher: some View {
+        HStack(spacing: 2) {
+            ForEach([("files", "tray.full.fill"), ("clipboard", "list.clipboard.fill")], id: \.0) { mode, symbol in
+                Button { withAnimation(.smooth(duration: 0.2)) { shelfMode = mode } } label: {
+                    Image(systemName: symbol)
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 24, height: 18)
+                        .foregroundStyle(shelfMode == mode ? Color.black : .white.opacity(0.7))
+                        .background(Capsule().fill(shelfMode == mode ? Color.white.opacity(0.9) : .clear))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(.white.opacity(0.12)))
+        .padding(8)
     }
 
     private func panel(quickLookService: QuickLookService) -> some View {
@@ -57,9 +79,16 @@ struct ShelfView: View {
             .overlay {
                 ZStack {
                     ShelfBackgroundInteractionView()
-                    content(quickLookService: quickLookService)
-                        .padding()
+                    Group {
+                        switch shelfMode {
+                        case "clipboard": ClipboardShelfView()
+                        default: content(quickLookService: quickLookService)
+                        }
+                    }
+                    .padding()
+                    .padding(.top, shelfMode == "files" ? 0 : 20)
                 }
+                .overlay(alignment: .topTrailing) { modeSwitcher }
             }
             .transaction { transaction in
                 transaction.animation = animation

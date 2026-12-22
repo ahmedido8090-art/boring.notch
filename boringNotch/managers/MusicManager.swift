@@ -605,6 +605,11 @@ final class MusicManager: ObservableObject {
             // Update volume control support from active controller
             self.volumeControlSupported = activeController?.supportsVolumeControl ?? false
         }
+        // The heart depends on which app is playing *now*, not on which one was
+        // assumed when the controller was picked (the stream controller starts
+        // out pointing at Apple Music, so Spotify used to get a dead heart).
+        let canFavorite = activeController?.supportsFavorite ?? false
+        if canFavorite != self.canFavoriteTrack { self.canFavoriteTrack = canFavorite }
 
         let captureBundleIDs = state.effectiveAudioCaptureBundleIdentifiers
         if captureBundleIDs != self.audioCaptureBundleIdentifiers {
@@ -641,6 +646,7 @@ final class MusicManager: ObservableObject {
     func setFavorite(_ favorite: Bool) {
         guard canFavoriteTrack else { return }
         guard let controller = activeController else { return }
+        isFavoriteTrack = favorite   // instant feedback; the player's real state follows
 
         Task { @MainActor in
             await controller.setFavorite(favorite)

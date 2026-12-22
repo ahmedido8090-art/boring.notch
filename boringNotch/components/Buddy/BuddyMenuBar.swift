@@ -69,7 +69,10 @@ final class BuddyMenuBarController {
         }
         #endif
         #if DEBUG
-        for name in ["sleep", "read", "fish", "sit", "ball", "eat", "stretch", "spin", "hang", "dance", "code"] {
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.boringNotch.debug.skin"), object: nil, queue: .main) { note in
+            if let raw = note.object as? String { Defaults[.buddyAccessory] = raw }
+        }
+        for name in ["sleep", "read", "fish", "sit", "ball", "eat", "stretch", "spin", "hang", "dance", "code", "ability"] {
             DistributedNotificationCenter.default().addObserver(forName: .init("com.boringNotch.debug.pose.\(name)"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.brain.debugForce(name, seconds: 30) }
             }
@@ -97,7 +100,7 @@ final class BuddyMenuBarController {
         state.barHeight = bar
         state.width = screen.frame.width
         state.notchOpen = open
-        state.notchWidth = open ? vm.notchSize.width : vm.closedNotchSize.width
+        state.notchWidth = open ? vm.notchSize.width : closedPillWidth(vm)
         state.music = MusicManager.shared.isPlaying
         state.alert = NotchBannerCenter.shared.active != nil
         state.curious = vm.dropInteraction.anyDropZoneTargeting
@@ -114,6 +117,21 @@ final class BuddyMenuBarController {
             panel.collectionBehavior = notch.collectionBehavior
         }
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// What the closed notch really covers. Music (or a download) widens the
+    /// black pill past the hardware notch, so the buddy has to treat that wider
+    /// span as "behind the notch" or his bed ends up hidden under it.
+    private func closedPillWidth(_ vm: BoringViewModel) -> CGFloat {
+        let base = vm.closedNotchSize.width
+        guard !vm.hideOnClosed else { return base }
+        let h = vm.effectiveClosedNotchHeight == 0 ? 10 : vm.effectiveClosedNotchHeight
+        let music = MusicManager.shared
+        if BoringViewCoordinator.shared.musicLiveActivityEnabled, music.isPlaying || !music.isPlayerIdle {
+            return base + 2 * max(0, h - 12) + 20 + 2 * liveActivityEdgeMargin + 2
+        }
+        if NotchBannerCenter.shared.active != nil { return base + 2 * max(0, h - 12) + 20 }
+        return base
     }
 
     private func makePanel() -> NSPanel {

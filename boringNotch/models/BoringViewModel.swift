@@ -25,6 +25,8 @@ final class BoringViewModel: NSObject, ObservableObject {
 
     @Published var edgeAutoOpenActive: Bool = false
     @Published var isHoveringCalendar: Bool = false
+    /// Pointer is over a scrollable list (Tasks); swipe-up-to-close stands down.
+    @Published var isHoveringScrollable: Bool = false
     /// Keeps the open notch alive while a popover is showing.
     @Published var isPopoverActive: Bool = false
 

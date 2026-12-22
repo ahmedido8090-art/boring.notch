@@ -19,6 +19,8 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
     case goBackward
     case goForward
     case mediaOutput
+    case sleepTimer
+    case queue
     case none
 
     var id: String { rawValue }
@@ -47,7 +49,9 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
         .volume,
         .goBackward,
         .goForward,
-        .mediaOutput
+        .mediaOutput,
+        .sleepTimer,
+        .queue
     ]
 
     var label: String {
@@ -72,6 +76,10 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
             return String(localized: "Forward 15s")
         case .mediaOutput:
             return String(localized: "Audio output")
+        case .sleepTimer:
+            return String(localized: "Sleep timer")
+        case .queue:
+            return String(localized: "Up next")
         case .none:
             return String(localized: "Empty slot")
         }
@@ -112,6 +120,10 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
             // Placeholder for the settings picker; the live button swaps in
             // the actual route's glyph (Mac / headphones / AirPods).
             return "macbook"
+        case .sleepTimer:
+            return "moon.zzz"
+        case .queue:
+            return "list.bullet"
         case .none:
             return ""
         }

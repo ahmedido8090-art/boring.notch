@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA01NEW238948B001 /* BuddySkins.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01NEW238948F001 /* BuddySkins.swift */; };
+		AA01NEW453979B001 /* MusicExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01NEW453979F001 /* MusicExtras.swift */; };
+		AA01NEW209329B001 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01NEW209329F001 /* ClipboardHistory.swift */; };
 		07FE456E7AEA085D9FCA6D97 /* MeetingLinkDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B2A5E5F4D28F1DD9CD0B09 /* MeetingLinkDetector.swift */; };
 		110029272E84FD4C00035A57 /* TemporaryFileStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110029262E84FD4C00035A57 /* TemporaryFileStorageService.swift */; };
 		1100292A2E8691B400035A57 /* FileShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110029292E8691B400035A57 /* FileShareView.swift */; };
@@ -202,6 +205,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AA01NEW238948F001 /* BuddySkins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BuddySkins.swift; path = "boringNotch/components/Buddy/BuddySkins.swift"; sourceTree = SOURCE_ROOT; };
+		AA01NEW453979F001 /* MusicExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicExtras.swift; path = "boringNotch/components/Music/MusicExtras.swift"; sourceTree = SOURCE_ROOT; };
+		AA01NEW209329F001 /* ClipboardHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClipboardHistory.swift; path = "boringNotch/components/Shelf/Clipboard/ClipboardHistory.swift"; sourceTree = SOURCE_ROOT; };
 		0268933F488E47DFB58E48CF /* VisualEffectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualEffectView.swift; sourceTree = "<group>"; };
 		033B8885979E4EA1A78E8ADC /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
 		110029262E84FD4C00035A57 /* TemporaryFileStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemporaryFileStorageService.swift; sourceTree = "<group>"; };
@@ -817,6 +823,9 @@
 				AA01NLA22E7A0001 /* NotificationLiveActivity.swift */,
 				AA01NDR22E7A0001 /* NotificationDrop.swift */,
 				AA01NEX22E7A0001 /* NotificationExtras.swift */,
+				AA01NEW238948F001 /* BuddySkins.swift */,
+				AA01NEW453979F001 /* MusicExtras.swift */,
+				AA01NEW209329F001 /* ClipboardHistory.swift */,
 				AA01BHP22E7A0001 /* BannerHitPanel.swift */,
 				AA01DBC22E7A0001 /* DeviceBannerContent.swift */,
 				AA06CHV22E7A0001 /* CompactHomeView.swift */,
@@ -1096,6 +1105,9 @@
 				AA01NLA12E7A0001 /* NotificationLiveActivity.swift in Sources */,
 				AA01NDR12E7A0001 /* NotificationDrop.swift in Sources */,
 				AA01NEX12E7A0001 /* NotificationExtras.swift in Sources */,
+				AA01NEW238948B001 /* BuddySkins.swift in Sources */,
+				AA01NEW453979B001 /* MusicExtras.swift in Sources */,
+				AA01NEW209329B001 /* ClipboardHistory.swift in Sources */,
 				AA02000000000000000000D4 /* QuickAddPanel.swift in Sources */,
 				AA02000000000000000000D3 /* BuddyOnboardingView.swift in Sources */,
 				AA02000000000000000000D2 /* BuddyMenuBar.swift in Sources */,

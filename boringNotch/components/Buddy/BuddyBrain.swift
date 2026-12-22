@@ -94,6 +94,8 @@ final class BuddyBrain: @unchecked Sendable {
         case held
         /// Everything on the list is done.
         case cheer
+        /// A character outfit's signature move (see BuddySkins.swift).
+        case ability
     }
 
     // Frame outputs.
@@ -141,6 +143,36 @@ final class BuddyBrain: @unchecked Sendable {
         }
     }
 
+    private var nextAbilityAt: TimeInterval = 0
+    private var skin: BuddyAccessory { BuddyAccessory(rawValue: Defaults[.buddyAccessory]) ?? .none }
+
+    /// His outfit's signature move.
+    func startAbility() {
+        let s = skin
+        guard s.abilityDuration > 0, pose != .held, pose != .sleep else { return }
+        wantHang = false
+        nextAbilityAt = last + Double.random(in: 14...26)
+        let d = s.abilityDuration
+        if !goOutThen(.ability, seconds: d) { set(.ability, until: last + d) }
+    }
+
+    /// Something landed on the notch: a file or a copy.
+    func react(kind: String) {
+        guard pose != .held else { return }
+        wantHang = false
+        lastInteraction = last
+        switch kind {
+        case "file":
+            // Catches it and munches on it.
+            say("nom!", now: last, seconds: 2.4)
+            if !goOutThen(.eat, seconds: 2.6) { set(.eat, until: last + 2.6) }
+        default:
+            say("📋", now: last, seconds: 1.8)
+            startJump(last)
+            if !goOutThen(.jump, seconds: 0.8) { set(.jump, until: last + 0.8) }
+        }
+    }
+
     func beginHold(x newX: CGFloat, y: CGFloat) {
         wantHang = false
         pendingHang = false
@@ -179,11 +211,12 @@ final class BuddyBrain: @unchecked Sendable {
 
 
     func debugForce(_ name: String, seconds: TimeInterval) {
-        let map: [String: Pose] = ["sleep": .sleep, "read": .read, "fish": .fish, "sit": .sit, "ball": .ball, "eat": .eat, "stretch": .stretch, "spin": .spin, "hang": .hang, "dance": .dance, "code": .code]
+        let map: [String: Pose] = ["sleep": .sleep, "read": .read, "fish": .fish, "sit": .sit, "ball": .ball, "eat": .eat, "stretch": .stretch, "spin": .spin, "hang": .hang, "dance": .dance, "code": .code, "ability": .ability]
         guard let p = map[name] else { return }
         if p == .sleep { debugKeepAsleepUntil = last + 25 }
         if p == .hang { wantHang = true; set(p, until: last + seconds); return }
         if p == .sleep { goToNotchThenSleep(); return }
+        if p == .ability { startAbility(); return }
         if !goOutThen(p, seconds: seconds) { set(p, until: last + seconds) }
     }
 
@@ -202,6 +235,8 @@ final class BuddyBrain: @unchecked Sendable {
         } else if roll == 1 {
             say(name, now: now, seconds: 1.8)
             set(.wave, until: now + 1.8)
+        } else if skin.abilityDuration > 0 {
+            startAbility()
         } else {
             say("✦", now: now, seconds: 1.3)
             startJump(now)
@@ -321,7 +356,7 @@ final class BuddyBrain: @unchecked Sendable {
         }
         guard let wanted, now - appModeSince > 2.5, now - lastInteraction > 4, pendingPose == nil else { return }
         if pose == wanted { appDriven = true; until = .greatestFiniteMagnitude; return }
-        let busy: [Pose] = [.sleep, .held, .hang, .cheer, .gasp, .jump, .dance]
+        let busy: [Pose] = [.sleep, .held, .hang, .cheer, .gasp, .jump, .dance, .ability]
         guard !busy.contains(pose), world.userIdle < 10, !world.alert else { return }
         if inNotchZone {
             if pose != .walk { _ = goOutThen(wanted, seconds: .greatestFiniteMagnitude) }
@@ -449,6 +484,9 @@ final class BuddyBrain: @unchecked Sendable {
             self.target = CGFloat.random(in: lo...hi)
             self.set(.walk, until: now + 60)
         }))
+        if skin.abilityDuration > 0, now >= nextAbilityAt, world.alert == false {
+            options.append((22, { self.startAbility() }))
+        }
         if canAct {
             options.append((8, activity {
                 // Peek out from behind the notch.

@@ -217,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BuddyMenuBarController.shared.start()
         BuddyAppWatcher.shared.start()
         DownloadWatcher.shared.start()
+        ClipboardHistory.shared.start()
 
         NotificationCenter.default.addObserver(
             self,

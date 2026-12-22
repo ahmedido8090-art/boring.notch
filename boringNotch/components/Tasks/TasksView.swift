@@ -38,6 +38,9 @@ struct TasksView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            // Two-finger scrolling the list must not count as the swipe-up
+            // that closes the notch.
+            .onHover { vm.isHoveringScrollable = $0 }
 
             sidePanel
                 .frame(width: 168)
@@ -47,7 +50,7 @@ struct TasksView: View {
         .onChange(of: fieldFocused) { _, focused in
             if !focused { endEditing() }
         }
-        .onDisappear { endEditing() }
+        .onDisappear { endEditing(); vm.isHoveringScrollable = false }
         .animation(.smooth(duration: 0.25), value: manager.tasks)
         .animation(.smooth(duration: 0.25), value: manager.mode)
     }
@@ -156,9 +159,11 @@ struct TasksView: View {
 
     @ViewBuilder
     private var sidePanel: some View {
-        VStack(spacing: 8) {
+        // Must fit the 190pt open notch with all three review buttons showing;
+        // anything taller spills past the clip and the notch looks square-cornered.
+        VStack(spacing: 6) {
             ProgressRing(done: manager.doneCount, total: rows.count)
-                .frame(width: 58, height: 58)
+                .frame(width: 40, height: 40)
 
             switch manager.mode {
             case .review:
@@ -209,7 +214,7 @@ struct TasksView: View {
                 Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
             .foregroundStyle(prominent ? Color.black : tint.opacity(0.9))
             .background(Capsule().fill(prominent ? Color.white.opacity(0.92) : Color.white.opacity(0.12)))
         }
@@ -322,7 +327,7 @@ private struct ProgressRing: View {
                 Image(systemName: "checklist").font(.system(size: 18)).foregroundStyle(.white.opacity(0.5))
             } else {
                 Text("\(Int(fraction * 100))%")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
             }
         }

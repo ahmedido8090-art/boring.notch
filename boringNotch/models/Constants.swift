@@ -202,6 +202,8 @@ extension Notification.Name {
     static let selectedScreenChanged = Notification.Name("SelectedScreenChanged")
     static let notchHeightChanged = Notification.Name("NotchHeightChanged")
     static let buddyCelebrate = Notification.Name("com.boringNotch.buddyCelebrate")
+    /// userInfo["kind"]: "file" | "clipboard"
+    static let buddyReact = Notification.Name("com.boringNotch.buddyReact")
     static let showFeatureTour = Notification.Name("com.boringNotch.showFeatureTour")
     static let showOnAllDisplaysChanged = Notification.Name("showOnAllDisplaysChanged")
     static let automaticallySwitchDisplayChanged = Notification.Name("automaticallySwitchDisplayChanged")
@@ -612,6 +614,8 @@ extension Defaults.Keys {
     static let autoRemoveShelfItems = Key<Bool>("autoRemoveShelfItems", default: false)
     static let expandedDragDetection = Key<Bool>("expandedDragDetection", default: true)
     static let reverseShelfOrdering = Key<Bool>("reverseShelfOrdering", default: false)
+    static let clipboardHistoryEnabled = Key<Bool>("clipboardHistoryEnabled", default: true)
+    static let shelfMode = Key<String>("shelfMode", default: "files")
 
     // MARK: Calendar
     static let calendarSelectionState = Key<CalendarSelectionState>("calendarSelectionState", default: .all)

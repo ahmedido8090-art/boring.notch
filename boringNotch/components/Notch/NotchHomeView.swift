@@ -295,6 +295,10 @@ struct MusicControlSlotButton: View {
                 VolumeControlView()
             case .favorite:
                 FavoriteControlButton()
+            case .sleepTimer:
+                SleepTimerSlotButton()
+            case .queue:
+                QueueSlotButton()
             case .goBackward:
                 HoverButton(icon: "gobackward.15", scale: .medium) {
                     MusicManager.shared.skip(seconds: -15)

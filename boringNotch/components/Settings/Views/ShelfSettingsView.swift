@@ -50,6 +50,14 @@ struct ShelfSettingsView: View {
             }
 
             Section {
+                Defaults.Toggle(key: .clipboardHistoryEnabled) { Text("Keep a clipboard history") }
+            } header: {
+                Text("Clipboard")
+            } footer: {
+                HelpText("Clipboard history stays in memory only and skips anything a password manager marks as secret.")
+            }
+
+            Section {
                 Picker("Quick Share Service", selection: $quickShareProvider) {
                     ForEach(quickShareService.availableProviders, id: \.id) { provider in
                         HStack {

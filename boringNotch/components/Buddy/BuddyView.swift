@@ -38,6 +38,8 @@ enum BuddyColor {
 
 enum BuddyAccessory: String, CaseIterable, Identifiable {
     case none, headband, cap, bow, crown, sprout
+    // Game-inspired outfits (see BuddySkins.swift)
+    case teemo, ahri, jett, phoenix, pikachu
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -47,8 +49,25 @@ enum BuddyAccessory: String, CaseIterable, Identifiable {
         case .bow: String(localized: "Bow")
         case .crown: String(localized: "Crown")
         case .sprout: String(localized: "Sprout")
+        case .teemo: String(localized: "Scout (Teemo-style)")
+        case .ahri: String(localized: "Fox spirit (Ahri-style)")
+        case .jett: String(localized: "Wind swoosh (Jett-style)")
+        case .phoenix: String(localized: "Flame crest (Phoenix-style)")
+        case .pikachu: String(localized: "Electric mouse ears")
         }
     }
+    /// Which game an outfit nods to (for the picker's sections).
+    var game: String? {
+        switch self {
+        case .teemo, .ahri: "League of Legends"
+        case .jett, .phoenix: "Valorant"
+        case .pikachu: "Classic games"
+        default: nil
+        }
+    }
+    static var basics: [BuddyAccessory] { allCases.filter { $0.game == nil } }
+    static func outfits(for game: String) -> [BuddyAccessory] { allCases.filter { $0.game == game } }
+    static let games = ["League of Legends", "Valorant", "Classic games"]
 }
 
 // MARK: - Drawing
@@ -65,6 +84,7 @@ enum BuddyPainter {
         time: TimeInterval,
         edgeY: CGFloat?
     ) {
+        let body = accessory.bodyOverride ?? body
         let outline = Color(nsColor: BuddyColor.darker(body, by: 0.45))
         let fill = Color(nsColor: body)
         let belly = Color(nsColor: BuddyColor.lighter(body, by: 0.32))
@@ -132,6 +152,9 @@ enum BuddyPainter {
             guard hang, let edgeY else { return nil }
             return edgeY - c.y
         }()
+
+        // ---- Character outfits: the layer behind him (tails, braids, ponytails)
+        if !sleeping && accessory.isCharacter { drawSkinBack(&g, accessory, r: r, time: time) }
 
         // ---- Legs
         func leg(_ side: CGFloat) {
@@ -207,6 +230,8 @@ enum BuddyPainter {
                 hand = CGPoint(x: side * r * (1.3 + 0.15 * s), y: -r * (1.2 + 0.25 * s))
             case .spin:
                 hand = CGPoint(x: side * r * 1.6, y: -r * 0.2)
+            case .ability:
+                if let h = abilityHand(skin: accessory, side: side, tt: time - brain.poseStart, r: r) { hand = h }
             case .read:
                 hand = CGPoint(x: side * r * 0.7, y: r * 0.72)
             case .code:
@@ -238,7 +263,7 @@ enum BuddyPainter {
         if sleeping {
             drawNightcap(&g, r: r)
         } else {
-            drawAccessory(&g, accessory, r: r, outline: outline, body: body)
+            drawAccessory(&g, accessory, r: r, outline: outline, body: body, time: time)
         }
 
         // ---- Face
@@ -284,8 +309,14 @@ enum BuddyPainter {
             g.stroke(mouth, with: .color(outline), style: StrokeStyle(lineWidth: lw * 0.75, lineCap: .round))
         }
 
+        if !sleeping && accessory.isCharacter {
+            drawSkinFace(&g, accessory, r: r, eyeY: eyeY, eyeDX: eyeDX, look: look, closed: closed)
+        }
+
         // ---- Props
         switch pose {
+        case .ability:
+            drawAbility(&g, accessory, r: r, tt: time - brain.poseStart, time: time)
         case .ball:
             let t = abs(CGFloat(sin(time * 5)))
             let by = -r * 0.5 - t * r * 2.0
@@ -392,7 +423,7 @@ enum BuddyPainter {
         g.fill(Path(ellipseIn: CGRect(x: r * 0.95, y: -r * 1.7, width: r * 0.3, height: r * 0.3)), with: .color(.white))
     }
 
-    private static func drawAccessory(_ g: inout GraphicsContext, _ accessory: BuddyAccessory, r: CGFloat, outline: Color, body: NSColor) {
+    private static func drawAccessory(_ g: inout GraphicsContext, _ accessory: BuddyAccessory, r: CGFloat, outline: Color, body: NSColor, time: TimeInterval) {
         switch accessory {
         case .none: break
         case .headband:
@@ -490,6 +521,8 @@ enum BuddyPainter {
                 vein.move(to: .zero); vein.addLine(to: CGPoint(x: r * 0.7 * scale, y: 0))
                 leafCtx.stroke(vein, with: .color(Color(red: 0.2, green: 0.5, blue: 0.2).opacity(0.7)), lineWidth: r * 0.04)
             }
+        default:
+            drawSkin(&g, accessory, r: r, time: time)
         }
     }
 }
@@ -581,6 +614,10 @@ struct BuddyOverlay: View {
             .frame(width: w, height: height + dropRoom, alignment: .top)
             .onReceive(NotificationCenter.default.publisher(for: .buddyCelebrate)) { _ in
                 (sharedBrain ?? brainBox.brain).celebrate()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .buddyReact)) { note in
+                guard Defaults[.buddyReactsToEvents] else { return }
+                (sharedBrain ?? brainBox.brain).react(kind: note.userInfo?["kind"] as? String ?? "clipboard")
             }
         }
         .frame(height: height)

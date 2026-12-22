@@ -121,7 +121,14 @@ enum NotchControl {
     static func open(tab: NotchViews) {
         guard let vm = currentViewModel() else { return }
         BoringViewCoordinator.shared.currentView = tab
-        if vm.notchState != .open {
+        guard vm.notchState != .open else { return }
+        // Opening in the same frame the banner is dismissed made two shape
+        // animations fight (the closed-content change and the open spring),
+        // and the notch sometimes settled with square corners. Let the
+        // dismissal land first, then open exactly like a hover does.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard vm.notchState != .open else { return }
             withAnimation(StandardAnimations.interactive) { _ = vm.open() }
         }
     }
