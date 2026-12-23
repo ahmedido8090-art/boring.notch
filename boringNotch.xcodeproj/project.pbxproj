@@ -1142,7 +1142,6 @@
 				D69A6EAC49CBC3AA298621C7 /* ContentView.swift */,
 				95767479477B14973AAD5A1D /* Info.plist */,
 			);
-			name = BoringNotchWatch;
 			path = BoringNotchWatch;
 			sourceTree = "<group>";
 		};
@@ -1903,6 +1902,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5CP92XLK7H;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BoringNotchWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Boring Notch";
@@ -1972,6 +1972,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5CP92XLK7H;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BoringNotchWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Boring Notch";
