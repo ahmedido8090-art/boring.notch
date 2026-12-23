@@ -11,6 +11,7 @@ struct BuddyPreview: View {
     @StateObject private var box = BuddyOverlay.BrainBox()
     @Default(.buddyColor) private var colorHex
     @Default(.buddyAccessory) private var accessoryRaw
+    @State private var confirmingReset = false
     /// Kept for callers; the stage is sized for the big buddy below.
     var height: CGFloat = 32
 
@@ -52,6 +53,7 @@ struct BuddySettingsView: View {
     @Default(.buddyName) private var name
     @Default(.buddyColor) private var colorHex
     @Default(.buddyAccessory) private var accessoryRaw
+    @State private var confirmingReset = false
 
     private var colorBinding: Binding<Color> {
         Binding(
@@ -89,11 +91,16 @@ struct BuddySettingsView: View {
                         }
                     }
                 }
-                Button("Reset look") {
-                    colorHex = Defaults.Keys.buddyColor.defaultValue
-                    accessoryRaw = "none"
-                    name = "Brotato"
-                }
+                Button("Reset look…") { confirmingReset = true }
+                    .confirmationDialog("Reset the buddy's look?", isPresented: $confirmingReset) {
+                        Button("Reset", role: .destructive) {
+                            colorHex = Defaults.Keys.buddyColor.defaultValue
+                            accessoryRaw = "none"
+                            name = "Brotato"
+                        }
+                    } message: {
+                        Text("Colour, outfit and name go back to the defaults.")
+                    }
             } header: {
                 Text("Look")
             }

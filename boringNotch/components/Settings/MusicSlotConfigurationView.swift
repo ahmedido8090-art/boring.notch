@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 
 struct MusicSlotConfigurationView: View {
     @Default(.musicControlSlots) private var musicControlSlots
+    @State private var confirmingReset = false
     @ObservedObject private var musicManager = MusicManager.shared
     @State private var draggedSlot: MusicControlButton?
 
@@ -25,12 +26,18 @@ struct MusicSlotConfigurationView: View {
             // Reset button
             HStack {
                 Spacer()
-                Button("Reset to Defaults") {
-                    withAnimation {
-                        musicControlSlots = MusicControlButton.defaultLayout
+                Button("Reset to Defaults…") { confirmingReset = true }
+                    .buttonStyle(.borderless)
+                    .disabled(musicControlSlots == MusicControlButton.defaultLayout)
+                    .confirmationDialog("Reset the music buttons?", isPresented: $confirmingReset) {
+                        Button("Reset", role: .destructive) {
+                            withAnimation(NotchAccessibility.animation(.default)) {
+                                musicControlSlots = MusicControlButton.defaultLayout
+                            }
+                        }
+                    } message: {
+                        Text("The five buttons go back to their default order.")
                     }
-                }
-                .buttonStyle(.borderless)
             }
         }
         .onAppear {

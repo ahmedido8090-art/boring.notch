@@ -139,7 +139,7 @@ struct ContentView: View {
             items.append(.music)
         }
 
-        return items
+        return ActivityPriority.sorted(items, order: Defaults[.activityPriority]) { $0.kind }
     }
 
     /// A notification is a glance, not a workspace — it doesn't need the full

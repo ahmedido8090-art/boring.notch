@@ -79,10 +79,10 @@ struct NotchBarsVisualizer: View {
                             beatEnabled: beatPulse,
                             gapHalfFraction: Float(gap / max(1, size.width)),
                             colorMotion: colorMotion,
-                            tempoPulse: tempoPulse && beatPulse,
-                            dropBurst: dropBurst && beatPulse,
+                            tempoPulse: tempoPulse && beatPulse && !NotchAccessibility.reduceMotion,
+                            dropBurst: dropBurst && beatPulse && !NotchAccessibility.reduceMotion,
                             autoStyle: autoStyle,
-                            idleMotion: idleMotion && !performance.saving
+                            idleMotion: idleMotion && !performance.saving && !NotchAccessibility.reduceMotion
                         )
                         let palette = VisualizerPalette(
                             primary: primary, secondary: secondary, hueShift: CGFloat(frame.hueShift), beat: frame.beat)

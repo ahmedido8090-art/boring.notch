@@ -34,7 +34,7 @@ struct DeviceBannerContent: View {
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(NotchAccessibility.secondaryOpacity(0.7)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -48,7 +48,7 @@ struct DeviceBannerContent: View {
             }
         }
         .padding(.horizontal, 20)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: device.battery)
+        .animation(NotchAccessibility.animation(.spring(response: 0.4, dampingFraction: 0.8)), value: device.battery)
     }
 
     private var subtitle: String {
@@ -106,7 +106,7 @@ private struct BatteryRing: View {
     var body: some View {
         VStack(spacing: 2) {
             ZStack {
-                Circle().stroke(.white.opacity(0.15), lineWidth: 2.5)
+                Circle().stroke(.white.opacity(NotchAccessibility.increaseContrast ? 0.35 : 0.15), lineWidth: NotchAccessibility.increaseContrast ? 3.5 : 2.5)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(level, 0), 100)) / 100)
                     .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))

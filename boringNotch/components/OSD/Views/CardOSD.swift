@@ -172,13 +172,13 @@ private struct CardOSDView: View {
             .frame(width: 168)
             .background(
                 RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(NotchAccessibility.reduceTransparency ? AnyShapeStyle(Color(white: 0.1)) : AnyShapeStyle(.ultraThinMaterial))
                     .environment(\.colorScheme, .dark)
-                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(.white.opacity(NotchAccessibility.increaseContrast ? 0.5 : 0.14), lineWidth: NotchAccessibility.increaseContrast ? 2 : 1))
                     .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
             )
         }
-        .scaleEffect(model.visible ? 1 : 0.9)
+        .scaleEffect(model.visible || NotchAccessibility.reduceMotion ? 1 : 0.9)
         .opacity(model.visible ? 1 : 0)
         .frame(width: Self.panelSize.width, height: Self.panelSize.height)
     }

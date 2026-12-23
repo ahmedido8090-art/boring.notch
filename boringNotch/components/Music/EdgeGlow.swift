@@ -44,7 +44,7 @@ final class EdgeGlowController {
             #if DEBUG
             if UserDefaults.standard.string(forKey: "debugGlowColor") != nil { self?.update(visible: true); return }
             #endif
-            self?.update(visible: enabled && playing && capturing && !saving)
+            self?.update(visible: enabled && playing && capturing && !saving && !NotchAccessibility.reduceMotion)
         }
         .store(in: &cancellables)
 

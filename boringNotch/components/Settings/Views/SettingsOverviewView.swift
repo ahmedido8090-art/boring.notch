@@ -13,6 +13,7 @@ struct SettingsOverviewView: View {
     let onOpen: (SettingsTab) -> Void
     @ObservedObject private var recent = RecentSettingChanges.shared
     @State private var message: String?
+    @State private var confirmingImport = false
 
     var body: some View {
         Form {
@@ -50,13 +51,18 @@ struct SettingsOverviewView: View {
             Section {
                 HStack {
                     Button("Export settings…") { SettingsTools.exportToFile() }
-                    Button("Import settings…") {
-                        if let count = SettingsTools.importFromFile() {
-                            message = String(localized: "Imported \(count) settings.")
-                        } else {
-                            message = String(localized: "Couldn't read that file.")
+                    Button("Import settings…") { confirmingImport = true }
+                        .confirmationDialog("Replace your settings with a backup?", isPresented: $confirmingImport) {
+                            Button("Choose a backup…", role: .destructive) {
+                                if let count = SettingsTools.importFromFile() {
+                                    message = String(localized: "Imported \(count) settings.")
+                                } else {
+                                    message = String(localized: "Couldn't read that file.")
+                                }
+                            }
+                        } message: {
+                            Text("Settings in the file overwrite the ones you have now. Export first if you might want them back.")
                         }
-                    }
                     if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
                 }
             } header: {
@@ -132,7 +138,8 @@ private struct FeatureRow: View {
         .confirmationDialog("Reset \(feature.title)?", isPresented: $confirmingReset) {
             Button("Reset", role: .destructive) { SettingsTools.reset(feature: feature.id) }
         } message: {
-            Text("Only this feature's settings go back to their defaults. Your data isn't touched.")
+            let count = SettingsTools.resetCount(feature: feature.id)
+            Text("\(count) settings go back to their defaults. Your data isn't touched.")
         }
     }
 }

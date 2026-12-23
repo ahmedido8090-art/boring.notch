@@ -17,7 +17,7 @@ import Foundation
 
 enum SettingsTools {
     /// Keys that hold remembered data rather than preferences.
-    static let dataKeys: Set<String> = ["deviceVolumes", "deviceDrainRates", "featureTourSeen", "recentSettingChanges"]
+    static let dataKeys: Set<String> = ["deviceVolumes", "deviceDrainRates", "featureTourSeen", "recentSettingChanges", SettingsMigration.versionKey]
     /// Keys in the app's defaults domain that belong to the system or to Sparkle, not to us.
     private static let foreignPrefixes = ["NS", "SU", "Apple", "com.apple", "WebKit", "AK", "NavPanel", "MetricKit"]
 
@@ -32,8 +32,11 @@ enum SettingsTools {
 
     // MARK: Export / import
 
+    /// The file carries the schema version it was written at, so a newer build can upgrade it on import.
     static func exportData(settings: [String: Any] = currentSettings()) throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: settings, format: .xml, options: 0)
+        var stamped = settings
+        stamped[SettingsMigration.versionKey] = SettingsMigration.currentVersion
+        return try PropertyListSerialization.data(fromPropertyList: stamped, format: .xml, options: 0)
     }
 
     /// Applies a backup; returns how many settings it set.
@@ -42,8 +45,11 @@ enum SettingsTools {
         guard let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             throw FileActionError.failed("Not a settings backup")
         }
+        // A backup with no version predates versioning: treat it as version 0 and upgrade it.
+        let version = (plist[SettingsMigration.versionKey] as? Int) ?? 0
+        let upgraded = SettingsMigration.upgrade(plist, from: version)
         var applied = 0
-        for (key, value) in plist where isSetting(key) {
+        for (key, value) in upgraded where isSetting(key) {
             defaults.set(value, forKey: key)
             applied += 1
         }
@@ -100,6 +106,11 @@ enum SettingsTools {
     }
 
     static func canReset(_ featureID: String) -> Bool { featurePrefixes[featureID] != nil }
+
+    /// How many stored settings a reset would clear, so the confirmation can say so.
+    static func resetCount(feature id: String, keys: [String]? = nil) -> Int {
+        (keys ?? Array(currentSettings().keys)).filter { isSetting($0) && owner(of: $0) == id }.count
+    }
 
     /// Removes the stored value of every setting the feature owns, so each falls back to its default.
     @discardableResult

@@ -52,6 +52,8 @@ struct DynamicNotchApp: App {
     let updaterController: SPUStandardUpdaterController
 
     init() {
+        // Before anything reads a preference, so renamed keys are already in place.
+        SettingsMigration.migrate()
         #if DEBUG
         OTPDetector.runSelfCheck()
         #endif

@@ -14,6 +14,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case notch
     case appearance
+    case features
+    case accessibility
     case media
     case visualizer
     case calendar
@@ -49,9 +51,9 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
         var tabs: [SettingsTab] {
             switch self {
-            case .essentials: [.overview, .general, .notch, .appearance]
+            case .essentials: [.overview, .general, .notch, .appearance, .features]
             case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
-            case .system: [.battery, .osd, .shortcuts, .about]
+            case .system: [.battery, .osd, .shortcuts, .accessibility, .about]
             }
         }
     }
@@ -62,6 +64,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .notch: "Notch"
         case .appearance: "Appearance"
+        case .features: "Feature switches"
+        case .accessibility: "Accessibility"
         case .media: "Media"
         case .visualizer: "Visualizer"
         case .calendar: "Calendar"
@@ -84,6 +88,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: .system("gear")
         case .notch: .custom("notch")
         case .appearance: .system("paintbrush")
+        case .features: .system("switch.2")
+        case .accessibility: .system("accessibility")
         case .media: .system("play.rectangle")
         case .visualizer: .system("waveform")
         case .calendar: .system("calendar")
@@ -181,6 +187,10 @@ struct SettingsView: View {
                     NotchSettingsView()
                 case .appearance:
                     AppearanceSettingsView()
+                case .features:
+                    FeatureSwitchesView()
+                case .accessibility:
+                    AccessibilitySettingsView()
                 case .media:
                     MediaSettingsView()
                 case .visualizer:
