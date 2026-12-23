@@ -59,7 +59,7 @@ struct CustomBannerContent: View {
                 Image(systemName: banner.symbol)
                     .font(.system(size: 19))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(banner.kind == .track ? accent : (banner.kind == .tasksDone ? .green : .orange))
+                    .foregroundStyle(banner.kind == .track ? accent : (banner.kind == .tasksDone ? .green : (banner.kind == .wellbeing ? .mint : .orange)))
             }
             .frame(width: 38, height: 38)
         }
@@ -70,7 +70,7 @@ struct CustomBannerContent: View {
 enum CustomBannerActions {
     static func perform(_ banner: CustomBanner) {
         switch banner.kind {
-        case .track, .tasksDone:
+        case .track, .tasksDone, .wellbeing:
             break
         case .tasksPlan, .tasksReview:
             TaskManager.shared.openPrompt()

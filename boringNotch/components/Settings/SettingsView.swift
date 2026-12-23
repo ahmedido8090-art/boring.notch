@@ -31,6 +31,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case buddy
     case activities
     case shortcuts
+    case diagnostics
     case about
 
     enum Icon {
@@ -56,7 +57,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             switch self {
             case .essentials: [.overview, .general, .notch, .layout, .feel, .appearance, .extras, .features]
             case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
-            case .system: [.battery, .osd, .shortcuts, .accessibility, .about]
+            case .system: [.battery, .osd, .shortcuts, .accessibility, .diagnostics, .about]
             }
         }
     }
@@ -84,6 +85,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .buddy: "Buddy"
         case .activities: "Activities"
         case .shortcuts: "Shortcuts"
+        case .diagnostics: "Diagnostics"
         case .about: "About"
         }
     }
@@ -111,6 +113,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .buddy: .system("face.smiling")
         case .activities: .system("sparkles")
         case .shortcuts: .system("keyboard")
+        case .diagnostics: .system("stethoscope")
         case .about: .system("info.circle")
         }
     }
@@ -230,6 +233,8 @@ struct SettingsView: View {
                     WebcamSettingsView(camera: camera)
                 case .shortcuts:
                     ShortcutsSettingsView()
+                case .diagnostics:
+                    DiagnosticsView()
                 case .about:
                     if let controller = updaterController {
                         AboutView(updaterController: controller)

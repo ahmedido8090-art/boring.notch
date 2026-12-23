@@ -13,6 +13,9 @@ import SwiftUI
 struct ExtrasSettingsView: View {
     var body: some View {
         Form {
+            EyeBreakSection()
+            QRSection()
+            MessageSection()
             NightModeSection()
             ProximitySection()
             PowerSection()
@@ -142,6 +145,85 @@ private struct PowerSection: View {
             flagToggle(.lowPowerToggle, info: "Adds a button to the battery menu that turns Low Power Mode on or off. macOS asks for an administrator password (or Touch ID) each time, because only an administrator may change it.")
         } header: {
             Text("Power")
+        }
+    }
+}
+
+private struct EyeBreakSection: View {
+    @Default(.featureFlagOverrides) private var overrides
+    @Default(.eyeBreakMinutes) private var minutes
+    @Default(.postureReminders) private var posture
+    @Default(.postureMinutes) private var postureMinutes
+    @ObservedObject private var manager = EyeBreakManager.shared
+
+    private var enabled: Bool { FeatureFlag.eyeBreaks.isEnabled(overrides: overrides) }
+
+    var body: some View {
+        Section {
+            flagToggle(.eyeBreaks, info: "Every so many minutes of real use, a banner asks you to look 20 feet away for 20 seconds. Time only counts while you are using the Mac, and stepping away counts as the break.")
+            if enabled {
+                Stepper("Every \(minutes) minutes", value: $minutes, in: 10...60, step: 5)
+                Toggle("Also remind me about posture", isOn: $posture)
+                if posture { Stepper("Posture every \(postureMinutes) minutes", value: $postureMinutes, in: 20...120, step: 5) }
+                HStack {
+                    Text("Next break in about \(manager.minutesUntilBreak) min").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Try it") { manager.preview() }.buttonStyle(.borderless)
+                }
+            }
+        } header: {
+            Text("Eye breaks")
+        }
+        .onChange(of: overrides) { _, _ in manager.refresh() }
+        .onChange(of: minutes) { _, _ in manager.refresh() }
+        .onChange(of: posture) { _, _ in manager.refresh() }
+        .onChange(of: postureMinutes) { _, _ in manager.refresh() }
+    }
+}
+
+private struct QRSection: View {
+    var body: some View {
+        Section {
+            flagToggle(.qrTools, info: "Adds two commands to Search (type > in the Search tab): make a QR code from what you copied, and read a QR code from an image you copied. Reading the live screen would need Screen Recording permission, so take a screenshot to the clipboard instead (⌃⌘⇧4).")
+        } header: {
+            Text("QR codes")
+        }
+    }
+}
+
+private struct MessageSection: View {
+    @Default(.featureFlagOverrides) private var overrides
+    @Default(.selfMessageRecipient) private var recipient
+    @State private var status: String?
+    @State private var sending = false
+
+    private var enabled: Bool { FeatureFlag.messageToSelf.isEnabled(overrides: overrides) }
+
+    var body: some View {
+        Section {
+            flagToggle(.messageToSelf, info: "Send text or the clipboard to your own iPhone as an iMessage. In Search, type > then “send …”, or choose “Send the clipboard to my iPhone”.")
+            if enabled {
+                TextField("Your phone number or Apple ID email", text: $recipient)
+                    .textContentType(.emailAddress)
+                HStack {
+                    if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Send a test") {
+                        sending = true
+                        status = nil
+                        Task {
+                            let result = await XPCHelperClient.shared.sendMessage("Hello from your Mac's notch", to: recipient)
+                            sending = false
+                            status = result.sent ? String(localized: "Sent") : String(localized: "Couldn't send. macOS may be asking whether the helper can control Messages.")
+                        }
+                    }
+                    .disabled(sending || !HelperScripts.isValidRecipient(recipient))
+                }
+            }
+        } header: {
+            Text("Message to yourself")
+        } footer: {
+            HelpText("Messages are sent by the Boring Notch helper, so macOS asks once whether it may control Messages. Nothing leaves your Mac except the iMessage itself.")
         }
     }
 }

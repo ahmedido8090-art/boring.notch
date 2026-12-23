@@ -221,6 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DeviceVolumeMemory.shared.start()
         PerformanceGovernor.shared.start()
         NightModeClock.shared.start()
+        EyeBreakManager.shared.refresh()
         ProximityGuard.shared.start()
         // Re-evaluate night mode and proximity when settings change (debounced, and cheap when nothing relevant moved).
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -228,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { _ in
                 Task { @MainActor in
                     ProximityGuard.shared.refresh()
+                    EyeBreakManager.shared.refresh()
                     NightModeClock.shared.refresh()
                 }
             }

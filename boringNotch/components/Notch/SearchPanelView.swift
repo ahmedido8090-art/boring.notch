@@ -17,6 +17,8 @@ final class SearchPanelModel: ObservableObject {
     @Published private(set) var commands: [SearchCommand] = []
     @Published var armedCommand: SearchCommand.ID?
     @Published var flash: String?
+    /// A QR code being shown over the results.
+    @Published var qrImage: NSImage?
 
     private var lyricTask: Task<Void, Never>?
     private var lyricHits: [SearchHit] = []
@@ -26,7 +28,7 @@ final class SearchPanelModel: ObservableObject {
     func refresh() {
         let query = query
         if query.isCommand {
-            commands = SearchCommand.matching(query.text)
+            commands = (SearchCommand.sendCommand(for: query.text).map { [$0] } ?? []) + SearchCommand.matching(query.text)
             hits = []
             return
         }
@@ -162,11 +164,52 @@ final class SearchPanelModel: ObservableObject {
         case .openSearch: BoringViewCoordinator.shared.currentView = .search
         case .pinCurrentTrack: pinCurrentTrack()
         case .exportSettings: SettingsTools.exportToFile()
+        case .qrFromClipboard: showQR()
+        case .scanClipboardQR: scanQR()
+        case .sendClipboardToPhone: send(NSPasteboard.general.string(forType: .string) ?? "")
+        case .sendToPhone(let text): send(text)
         case .clearClipboard:
             ClipboardHistory.shared.clear()
             flash = String(localized: "Clipboard cleared")
         }
         text = ""
+    }
+
+    private func showQR() {
+        guard let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            flash = String(localized: "Copy some text or a link first")
+            return
+        }
+        if let image = QRTools.generate(text) { qrImage = image } else { flash = String(localized: "That's too long for a QR code") }
+    }
+
+    private func scanQR() {
+        guard let image = NSImage(pasteboard: NSPasteboard.general) else {
+            flash = String(localized: "Copy an image first (⌃⌘⇧4 takes a screenshot to the clipboard)")
+            return
+        }
+        let codes = QRTools.decode(image)
+        if let first = codes.first {
+            FileActions.copy(first)
+            flash = codes.count == 1 ? String(localized: "Copied: \(String(first.prefix(40)))") : QRTools.summary(of: codes)
+        } else {
+            flash = QRTools.summary(of: codes)
+        }
+    }
+
+    private func send(_ text: String) {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recipient = Defaults[.selfMessageRecipient]
+        guard !body.isEmpty else { flash = String(localized: "Nothing to send"); return }
+        guard HelperScripts.isValidRecipient(recipient) else {
+            flash = String(localized: "Set your number or Apple ID email in Settings → Extras")
+            return
+        }
+        flash = String(localized: "Sending…")
+        Task {
+            let result = await XPCHelperClient.shared.sendMessage(body, to: recipient)
+            flash = result.sent ? String(localized: "Sent to your iPhone") : String(localized: "Couldn't send: allow the helper to control Messages")
+        }
     }
 
     func pinCurrentTrack() {
@@ -190,7 +233,10 @@ struct SearchPanelView: View {
     var body: some View {
         VStack(spacing: 6) {
             searchField
-            results.privacyShielded()
+            ZStack {
+                results.privacyShielded()
+                if let qr = model.qrImage { qrCard(qr) }
+            }
         }
         .quickLookPresenter(using: quickLook)
         .padding(.horizontal, 8)
@@ -267,6 +313,36 @@ struct SearchPanelView: View {
                 }
             }
         }
+    }
+
+    private func qrCard(_ image: NSImage) -> some View {
+        HStack(spacing: 12) {
+            Image(nsImage: image).resizable().interpolation(.none).frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Scan with your phone").font(.system(size: 12, weight: .semibold))
+                Button("Copy image") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([image])
+                    model.flash = String(localized: "Copied")
+                }
+                Button("Save…") { saveQR(image) }
+                Button("Close") { model.qrImage = nil }
+            }
+            .buttonStyle(.borderless).font(.caption)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.15)))
+    }
+
+    private func saveQR(_ image: NSImage) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "QR Code.png"
+        panel.allowedContentTypes = [.png]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url, let data = QRTools.pngData(image) else { return }
+        try? data.write(to: url)
     }
 
     private func list<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

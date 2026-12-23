@@ -146,13 +146,18 @@ enum UniversalSearch {
 // MARK: Commands
 
 struct SearchCommand: Identifiable, Equatable {
-    enum Kind: Equatable { case openSettings, openShelf, openTasks, openHome, openSearch, pinCurrentTrack, clearClipboard, exportSettings }
+    enum Kind: Equatable {
+        case openSettings, openShelf, openTasks, openHome, openSearch, pinCurrentTrack, clearClipboard, exportSettings
+        case qrFromClipboard, scanClipboardQR, sendClipboardToPhone, sendToPhone(String)
+    }
     let kind: Kind
     let title: String
     let symbol: String
     var keywords: [String] = []
     /// Needs a second press.
     var destructive = false
+    /// Only offered while this feature is switched on.
+    var requires: FeatureFlag?
     var id: String { String(describing: kind) }
 
     static let all: [SearchCommand] = [
@@ -162,12 +167,31 @@ struct SearchCommand: Identifiable, Equatable {
         .init(kind: .openTasks, title: String(localized: "Go to Tasks"), symbol: "checklist", keywords: ["todo", "reminders"]),
         .init(kind: .pinCurrentTrack, title: String(localized: "Pin the current track"), symbol: "pin", keywords: ["song", "music", "favourite"]),
         .init(kind: .exportSettings, title: String(localized: "Export settings…"), symbol: "square.and.arrow.up", keywords: ["backup"]),
+        .init(kind: .qrFromClipboard, title: String(localized: "Make a QR code from the clipboard"), symbol: "qrcode", keywords: ["generate", "share", "link"], requires: .qrTools),
+        .init(kind: .scanClipboardQR, title: String(localized: "Scan a QR code in the clipboard image"), symbol: "qrcode.viewfinder", keywords: ["read", "screenshot", "camera"], requires: .qrTools),
+        .init(kind: .sendClipboardToPhone, title: String(localized: "Send the clipboard to my iPhone"), symbol: "paperplane", keywords: ["message", "imessage", "phone"], requires: .messageToSelf),
         .init(kind: .clearClipboard, title: String(localized: "Clear clipboard history"), symbol: "trash", keywords: ["wipe", "delete", "history"], destructive: true),
     ]
 
-    static func matching(_ text: String) -> [SearchCommand] {
+    /// The commands whose feature is on.
+    static func available(flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> [SearchCommand] {
+        all.filter { $0.requires.map(isEnabled) ?? true }
+    }
+
+    static func matching(_ text: String, flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> [SearchCommand] {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return all }
-        return SettingsSearch.rank(all, query: trimmed) { ($0.title, "", $0.keywords) }
+        let pool = available(flags: isEnabled)
+        guard !trimmed.isEmpty else { return pool }
+        return SettingsSearch.rank(pool, query: trimmed) { ($0.title, "", $0.keywords) }
+    }
+
+    /// "send lunch at 1" → a command that sends "lunch at 1" to your own iPhone.
+    static func sendCommand(for text: String, flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> SearchCommand? {
+        guard isEnabled(.messageToSelf) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard trimmed.lowercased().hasPrefix("send "), trimmed.count > 5 else { return nil }
+        let body = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+        guard !body.isEmpty else { return nil }
+        return SearchCommand(kind: .sendToPhone(body), title: String(localized: "Send “\(String(body.prefix(40)))” to my iPhone"), symbol: "paperplane.fill", requires: .messageToSelf)
     }
 }

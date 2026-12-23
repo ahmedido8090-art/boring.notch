@@ -174,7 +174,8 @@ final class LayoutAndSearchTests: XCTestCase {
     func testCommandsAreSearchableAndOnlyClearingIsDestructive() {
         XCTAssertEqual(SearchCommand.matching("settings").first?.kind, .openSettings)
         XCTAssertEqual(SearchCommand.all.filter(\.destructive).map(\.kind), [.clearClipboard])
-        XCTAssertEqual(SearchCommand.matching("").count, SearchCommand.all.count)
+        XCTAssertEqual(SearchCommand.matching("", flags: { _ in true }).count, SearchCommand.all.count)
+        XCTAssertFalse(SearchCommand.matching("", flags: { _ in false }).contains { $0.requires != nil }, "opt-in commands stay hidden until their feature is on")
     }
 }
 
@@ -485,5 +486,72 @@ final class SystemExtrasTests: XCTestCase {
     func testRecipientValidation() {
         for good in ["+1 415 555 0132", "415-555-0132", "me@icloud.com"] { XCTAssertTrue(HelperScripts.isValidRecipient(good), good) }
         for bad in ["", "12", "me@", "hello world", "1; do shell script", "+++"] { XCTAssertFalse(HelperScripts.isValidRecipient(bad), bad) }
+    }
+}
+
+// MARK: Phase 7 — eye breaks, QR, diagnostics
+
+final class WellbeingAndToolsTests: XCTestCase {
+    func testEyeBreakFiresAfterTheIntervalOfRealUse() {
+        var scheduler = EyeBreakScheduler(interval: 100, breakLength: 20, idleThreshold: 60)
+        var events: [EyeBreakScheduler.Event] = []
+        for _ in 0..<9 { events += scheduler.tick(dt: 10, idle: 0) }
+        XCTAssertTrue(events.isEmpty)
+        events += scheduler.tick(dt: 10, idle: 0)
+        XCTAssertEqual(events, [.lookAway(seconds: 20)])
+    }
+
+    func testShortIdleStillCountsButALongPauseIsAFreeBreak() {
+        var scheduler = EyeBreakScheduler(interval: 100, breakLength: 20, idleThreshold: 60)
+        _ = scheduler.tick(dt: 50, idle: 0)
+        XCTAssertEqual(scheduler.activeSeconds, 50)
+        _ = scheduler.tick(dt: 10, idle: 5)
+        XCTAssertEqual(scheduler.activeSeconds, 60, "a few seconds idle is still screen time")
+        _ = scheduler.tick(dt: 10, idle: 25)
+        XCTAssertEqual(scheduler.activeSeconds, 0, "25 s away already counts as the break")
+    }
+
+    func testBreakEndsAfterItsLengthAndThenTheCycleRestarts() {
+        var scheduler = EyeBreakScheduler(interval: 30, breakLength: 20, idleThreshold: 60)
+        XCTAssertEqual(scheduler.tick(dt: 30, idle: 0), [.lookAway(seconds: 20)])
+        XCTAssertEqual(scheduler.tick(dt: 10, idle: 0), [], "still on the break")
+        XCTAssertEqual(scheduler.tick(dt: 10, idle: 0), [.backFromBreak])
+        XCTAssertEqual(scheduler.activeSeconds, 0)
+        XCTAssertEqual(scheduler.tick(dt: 30, idle: 0), [.lookAway(seconds: 20)])
+    }
+
+    func testPostureReminderUsesItsOwnClock() {
+        var scheduler = EyeBreakScheduler(interval: 1000, breakLength: 20, idleThreshold: 60, postureInterval: 40)
+        XCTAssertEqual(scheduler.tick(dt: 40, idle: 0), [.posture])
+        XCTAssertEqual(scheduler.tick(dt: 10, idle: 0), [])
+    }
+
+    func testQRRoundTripsThroughTheDecoder() throws {
+        for text in ["https://example.com/a?b=c", "hello world", "日本語のテキスト"] {
+            let image = try XCTUnwrap(QRTools.generate(text), text)
+            XCTAssertEqual(QRTools.decode(image), [text])
+        }
+        XCTAssertNil(QRTools.generate(""))
+        XCTAssertNil(QRTools.generate(String(repeating: "x", count: 2000)))
+        XCTAssertEqual(QRTools.decode(NSImage(size: NSSize(width: 50, height: 50))), [])
+        XCTAssertEqual(QRTools.summary(of: []), "No QR code found")
+        XCTAssertEqual(QRTools.summary(of: ["a"]), "a")
+    }
+
+    func testDiagnosticStatusAndReportContainNothingPersonal() {
+        XCTAssertEqual(Diagnostics.status(granted: true), .ok)
+        XCTAssertEqual(Diagnostics.status(granted: false), .needsAction)
+        XCTAssertEqual(Diagnostics.status(granted: nil), .unknown)
+        XCTAssertEqual(Diagnostics.status(granted: false, needed: false), .ok, "an unused feature doesn't need its permission")
+        let items = [DiagnosticItem(id: "x", title: "Camera", usedBy: "The mirror", status: .needsAction, detail: "Denied", fix: nil)]
+        let report = Diagnostics.report(items: items, appVersion: "1.2", build: "34", system: "27.0", schema: 1, enabledFeatures: ["pinning"])
+        XCTAssertTrue(report.contains("Boring Notch 1.2 (34)") && report.contains("Needs attention: Camera") && report.contains("pinning"), report)
+    }
+
+    func testSendCommandNeedsItsFeatureAndABody() {
+        XCTAssertNil(SearchCommand.sendCommand(for: "send hi", flags: { _ in false }))
+        XCTAssertNil(SearchCommand.sendCommand(for: "send ", flags: { _ in true }))
+        XCTAssertNil(SearchCommand.sendCommand(for: "settings", flags: { _ in true }))
+        XCTAssertEqual(SearchCommand.sendCommand(for: "send lunch at 1", flags: { _ in true })?.kind, .sendToPhone("lunch at 1"))
     }
 }
