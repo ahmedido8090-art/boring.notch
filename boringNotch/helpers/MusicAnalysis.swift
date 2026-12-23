@@ -165,6 +165,22 @@ struct MoodAnalyzer {
         return .mellow
     }
 
+    /// The styles that suit each kind of music. The first is the classic pick; `seed` (e.g. a track's
+    /// hash) chooses among the rest so different songs get different looks, but one song always the same.
+    static func styles(for character: Character, includeExtended: Bool) -> [NotchVisualizerStyle] {
+        switch character {
+        case .driving: includeExtended ? [.bars, .ledStack, .pulseRings, .heartbeat] : [.bars]
+        case .airy: includeExtended ? [.wave, .aurora, .oscilloscope] : [.wave]
+        case .mellow: includeExtended ? [.liquid, .aurora, .mirror] : [.liquid]
+        case .busy: includeExtended ? [.dots, .particles, .radial] : [.dots]
+        }
+    }
+
+    func suggestedStyle(seed: Int, includeExtended: Bool) -> NotchVisualizerStyle {
+        let pool = Self.styles(for: character, includeExtended: includeExtended)
+        return pool[abs(seed % pool.count)]
+    }
+
     func suggestedStyle() -> NotchVisualizerStyle {
         switch character {
         case .driving: .bars

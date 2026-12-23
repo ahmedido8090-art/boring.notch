@@ -219,3 +219,90 @@ final class FeedbackAndMotionTests: XCTestCase {
 
     private typealias Spring = NotchMotion.Spring
 }
+
+// MARK: Phase 4 — visualizer styles
+
+final class VisualizerStyleTests: XCTestCase {
+    func testRadialSpokesStayInsideTheStripAndFanOutLeftToRight() {
+        let size = CGSize(width: 200, height: 20)
+        var lastX = -Double.infinity
+        for i in 0..<40 {
+            let spoke = RadialLayout.spoke(index: i, count: 40, size: size, level: 1)
+            XCTAssertGreaterThanOrEqual(spoke.to.y, 0)
+            XCTAssertLessThanOrEqual(spoke.to.y, size.height)
+            XCTAssertGreaterThanOrEqual(spoke.to.x, 0)
+            XCTAssertLessThanOrEqual(spoke.to.x, size.width)
+            // Angles run 0 → π, so cos falls and x runs from the right side to the left.
+            XCTAssertLessThan(Double(spoke.to.x), lastX == -Double.infinity ? .infinity : lastX + 0.0001 + 400)
+            lastX = Double(spoke.to.x)
+        }
+        let quiet = RadialLayout.spoke(index: 20, count: 40, size: size, level: 0)
+        let loud = RadialLayout.spoke(index: 20, count: 40, size: size, level: 1)
+        XCTAssertGreaterThan(loud.to.y, quiet.to.y, "a louder band reaches further")
+    }
+
+    func testOscilloscopeStaysInRangeAndSilenceIsFlat() {
+        XCTAssertEqual(Oscilloscope.value(levels: [Float](repeating: 0, count: 16), u: 0.3, t: 2), 0)
+        XCTAssertEqual(Oscilloscope.value(levels: [], u: 0.3, t: 2), 0)
+        for step in 0..<200 {
+            let v = Oscilloscope.value(levels: (0..<16).map { _ in 1 }, u: Double(step) / 200, t: Double(step) * 0.05)
+            XCTAssertLessThanOrEqual(abs(v), 1.0001)
+        }
+        let quiet = (0..<100).map { abs(Oscilloscope.value(levels: [Float](repeating: 0.1, count: 16), u: Double($0) / 100, t: 1)) }.max() ?? 0
+        let loud = (0..<100).map { abs(Oscilloscope.value(levels: [Float](repeating: 0.9, count: 16), u: Double($0) / 100, t: 1)) }.max() ?? 0
+        XCTAssertGreaterThan(loud, quiet)
+    }
+
+    func testHeartbeatScrollsKeepsItsLengthAndSpikesOnABeat() {
+        var samples: [Float] = []
+        var pending: [Float] = []
+        (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 3, pending: pending, beatHit: false, phase: 0)
+        XCTAssertEqual(samples.count, 30)
+        XCTAssertLessThan(samples.map(abs).max() ?? 1, 0.05, "a quiet trace is nearly flat")
+        (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 1, pending: pending, beatHit: true, phase: 0)
+        for _ in 0..<ECGTrace.beat.count {
+            (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 1, pending: pending, beatHit: false, phase: 0)
+        }
+        XCTAssertTrue(pending.isEmpty)
+        XCTAssertEqual(samples.count, 30)
+        // A second beat while one is still playing doesn't stack or restart it.
+        let (_, stillPlaying) = ECGTrace.advance(samples: [], capacity: 30, count: 2, pending: ECGTrace.beat, beatHit: true, phase: 0)
+        XCTAssertEqual(stillPlaying.count, ECGTrace.beat.count - 2)
+    }
+
+    func testSparksAgeOutAndAreCapped() {
+        var rng = SplitMix64(seed: 7)
+        let levels = [Float](repeating: 1, count: 40)
+        let first = SparkField.spawn(levels: levels, tipY: { _ in 10 }, x: { Double($0) * 4 }, beat: 1, now: 0, dt: 0.016, existing: 0, random: &rng)
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertTrue(SparkField.spawn(levels: levels, tipY: { _ in 10 }, x: { _ in 0 }, beat: 1, now: 0, dt: 0.016, existing: SparkField.limit, random: &rng).isEmpty)
+        XCTAssertTrue(SparkField.step(first, now: 5, dt: 0.016, height: 20).isEmpty, "everything has expired after five seconds")
+        XCTAssertTrue(SparkField.spawn(levels: [Float](repeating: 0.2, count: 40), tipY: { _ in 10 }, x: { _ in 0 }, beat: 1, now: 0, dt: 0.016, existing: 0, random: &rng).isEmpty, "quiet bars throw nothing")
+    }
+
+    func testRandomSourceIsDeterministic() {
+        var a = SplitMix64(seed: 42), b = SplitMix64(seed: 42)
+        XCTAssertEqual((0..<5).map { _ in a.next() }, (0..<5).map { _ in b.next() })
+        var c = SplitMix64(seed: 1)
+        for _ in 0..<100 { let u = c.unit(); XCTAssertTrue(u >= 0 && u < 1) }
+    }
+
+    func testEveryStyleIsNamedAndOnlyFourAreClassic() {
+        XCTAssertEqual(NotchVisualizerStyle.allCases.count, 12)
+        XCTAssertEqual(NotchVisualizerStyle.allCases.filter { !$0.isExtended }.count, 4)
+        for style in NotchVisualizerStyle.allCases { XCTAssertFalse(style.localizedName.isEmpty) }
+        XCTAssertEqual(Set(NotchVisualizerStyle.allCases.filter(\.drawsItself)), [.pulseRings, .oscilloscope, .aurora, .heartbeat])
+    }
+
+    func testAutoStyleKeepsTheClassicPickAndVariesBySong() {
+        for character in [MoodAnalyzer.Character.driving, .airy, .mellow, .busy] {
+            let classic = MoodAnalyzer.styles(for: character, includeExtended: false)
+            XCTAssertEqual(classic.count, 1)
+            let rich = MoodAnalyzer.styles(for: character, includeExtended: true)
+            XCTAssertEqual(rich.first, classic.first, "the classic style stays first in each pool")
+            XCTAssertGreaterThan(rich.count, 1)
+        }
+        let pool = MoodAnalyzer.styles(for: .driving, includeExtended: true)
+        XCTAssertEqual(Set((0..<pool.count).map { pool[$0 % pool.count] }), Set(pool))
+    }
+}

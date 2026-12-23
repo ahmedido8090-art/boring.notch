@@ -14,6 +14,14 @@ enum NotchVisualizerStyle: String, CaseIterable, Identifiable, Defaults.Serializ
     case dots
     case wave
     case liquid
+    case radial
+    case mirror
+    case pulseRings
+    case oscilloscope
+    case particles
+    case aurora
+    case ledStack
+    case heartbeat
 
     var id: String { rawValue }
 
@@ -23,6 +31,14 @@ enum NotchVisualizerStyle: String, CaseIterable, Identifiable, Defaults.Serializ
         case .dots: String(localized: "Dots")
         case .wave: String(localized: "Wave")
         case .liquid: String(localized: "Liquid")
+        case .radial: String(localized: "Radial fan")
+        case .mirror: String(localized: "Mirror")
+        case .pulseRings: String(localized: "Pulse rings")
+        case .oscilloscope: String(localized: "Oscilloscope")
+        case .particles: String(localized: "Sparks")
+        case .aurora: String(localized: "Aurora")
+        case .ledStack: String(localized: "LED stack")
+        case .heartbeat: String(localized: "Heartbeat")
         }
     }
 }

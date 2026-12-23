@@ -26,6 +26,7 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerTempoPulse) var tempoPulse
     @Default(.notchVisualizerDropBurst) var dropBurst
     @Default(.notchVisualizerAutoStyle) var autoStyle
+    @Default(.notchVisualizerAutoExtended) var autoExtended
     @Default(.notchVisualizerArtBars) var artBars
     @Default(.notchVisualizerCoverGlow) var coverGlow
     @Default(.notchVisualizerPerAppStyle) var perAppStyle
@@ -69,6 +70,8 @@ struct NotchBarsVisualizer: View {
                 ZStack(alignment: .top) {
                     Canvas { context, size in
                         let count = max(1, Int((size.width + spacing) / (barWidth + spacing)))
+                        engine.autoIncludesExtended = autoExtended
+                        engine.autoSeed = (musicManager.songTitle + musicManager.artistName).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
                         let frame = engine.step(
                             now: now,
                             bandsDB: AudioCaptureManager.shared.latestDetailedBandsDB(),
@@ -100,7 +103,14 @@ struct NotchBarsVisualizer: View {
                             context.translateBy(
                                 x: 0, y: CGFloat(NotchPulse.shared.breath) * NotchBreathing<Rectangle>.maxBottomGrowth)
                         }
-                        draw(frame, style: engine.activeStyle(manual: chosenStyle, auto: autoStyle), palette: palette, count: count,
+                        let activeStyle = engine.activeStyle(manual: chosenStyle, auto: autoStyle)
+                        let strip = (used: CGFloat(count) * barWidth + CGFloat(count - 1) * spacing, _: 0)
+                        let stripX = (size.width - strip.used) / 2
+                        engine.extras.update(
+                            style: activeStyle, frame: frame, now: now, size: size,
+                            tipY: { Double(min(size.height, (minHeight + (Self.fullHeight - minHeight) * CGFloat($0)))) },
+                            x: { Double(stripX + CGFloat($0) * (barWidth + spacing) + barWidth / 2) })
+                        draw(frame, style: activeStyle, palette: palette, count: count, now: now, extras: engine.extras,
                              cover: cover, barColors: barColors,
                              soft: albumColors ? musicManager.artworkSoft : nil, in: &context, size: size)
                     }
@@ -132,9 +142,9 @@ struct NotchBarsVisualizer: View {
 
     // MARK: - Drawing
 
-    private func draw(
+    func draw(
         _ frame: VisualizerFrame, style: NotchVisualizerStyle, palette: VisualizerPalette, count: Int,
-        cover: ArtworkProfile?, barColors: [Color]?, soft: NSImage?,
+        now: Double, extras: VisualizerExtras, cover: ArtworkProfile?, barColors: [Color]?, soft: NSImage?,
         in context: inout GraphicsContext, size: CGSize
     ) {
         let used = CGFloat(count) * barWidth + CGFloat(count - 1) * spacing
@@ -151,7 +161,40 @@ struct NotchBarsVisualizer: View {
 
         var shape = Path()
         switch style {
-        case .bars:
+        case .pulseRings, .oscilloscope, .aurora, .heartbeat:
+            break
+        case .mirror:
+            let mid = size.height / 2
+            for i in 0..<count where frame.visible[i] {
+                let h = max(minHeight, height(frame.levels[i]) * 0.9)
+                shape.addRoundedRect(in: CGRect(x: x(i), y: mid - h / 2, width: barWidth, height: h),
+                                     cornerSize: CGSize(width: barWidth / 2, height: barWidth / 2))
+            }
+        case .radial:
+            var spokes = Path()
+            for i in 0..<count where frame.visible[i] {
+                // Bass at the centre of the fan, treble toward both edges, so it is symmetric.
+                let mirroredIndex = Int((abs(2 * Double(i) / Double(max(1, count - 1)) - 1) * Double(count - 1)).rounded())
+                let spoke = RadialLayout.spoke(index: i, count: count, size: size, level: min(1, frame.levels[min(mirroredIndex, count - 1)] * Float(stretch)))
+                spokes.move(to: spoke.from)
+                spokes.addLine(to: spoke.to)
+            }
+            shape = spokes.strokedPath(StrokeStyle(lineWidth: 2, lineCap: .round))
+        case .ledStack:
+            let pitch: CGFloat = 2.7
+            let segment: CGFloat = 1.8
+            for i in 0..<count where frame.visible[i] {
+                let lit = max(1, Int((height(frame.levels[i]) / pitch).rounded(.down)))
+                for d in 0..<lit {
+                    shape.addRect(CGRect(x: x(i), y: CGFloat(d) * pitch, width: barWidth, height: segment))
+                }
+                // The held peak is one lit segment floating above the column.
+                let peak = Int((height(frame.peaks[i]) / pitch).rounded(.down))
+                if peak > lit, CGFloat(peak) * pitch + segment <= size.height {
+                    shape.addRect(CGRect(x: x(i), y: CGFloat(peak) * pitch, width: barWidth, height: segment))
+                }
+            }
+        case .bars, .particles:
             for i in 0..<count where frame.visible[i] {
                 let rect = CGRect(x: x(i), y: 0, width: barWidth, height: height(frame.levels[i]))
                 shape.addPath(
@@ -206,6 +249,12 @@ struct NotchBarsVisualizer: View {
             startPoint: .zero,
             endPoint: CGPoint(x: 0, y: Self.fullHeight)
         )
+
+        if style.drawsItself {
+            ExtendedStyleRenderer.draw(style: style, frame: frame, extras: extras, now: now, shading: shading,
+                                       glow: palette.glow, in: &context, size: size)
+            return
+        }
 
         // The cover glowing faintly behind the bars, brighter on the beat.
         if coverGlow, let soft {
@@ -282,7 +331,11 @@ struct NotchBarsVisualizer: View {
             }
         }
 
-        if peakCaps && style != .wave {
+        if style == .particles {
+            ExtendedStyleRenderer.drawSparks(extras.particles, now: now, color: .white, in: &context)
+        }
+
+        if peakCaps && [.bars, .dots, .liquid, .particles].contains(style) {
             var caps = Path()
             for i in 0..<count where frame.visible[i] && frame.peaks[i] > 0.04 {
                 let y = height(frame.peaks[i]) + 1
