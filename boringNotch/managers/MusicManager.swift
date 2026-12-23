@@ -62,9 +62,9 @@ final class MusicManager: ObservableObject {
     private static let runtimeRecoveryDelay: Duration = .seconds(1)
 
     private var controllerCancellables = Set<AnyCancellable>()
-    private var averageColorTask: Task<Void, Never>?
+    var averageColorTask: Task<Void, Never>?
     private var lyricsSettingsCancellables = Set<AnyCancellable>()
-    private var debounceIdleTask: Task<Void, Never>?
+    var debounceIdleTask: Task<Void, Never>?
     private var availabilityTask: Task<Void, Never>?
     private var runtimeFailureTask: Task<Void, Never>?
     private var runtimeRecoveryTask: Task<Void, Never>?
@@ -79,7 +79,7 @@ final class MusicManager: ObservableObject {
     @Published private(set) var nowPlayingNotice: NowPlayingFallbackNotice?
 
     // Active controller
-    private var activeController: (any MediaControllerProtocol)?
+    var activeController: (any MediaControllerProtocol)?
 
     // Published properties for UI
     @Published var songTitle: String = ""
@@ -118,7 +118,7 @@ final class MusicManager: ObservableObject {
     var syncedLyrics: [(time: Double, text: String)] { lyricsService.syncedLyrics }
     @Published var isFavoriteTrack: Bool = false
 
-    private var artworkData: Data?
+    var artworkData: Data?
 
     // Store last values at the time artwork was changed
     private var lastArtworkTitle: String = ""
@@ -127,7 +127,7 @@ final class MusicManager: ObservableObject {
     private var lastArtworkBundleIdentifier: String?
 
     @Published var isFlipping: Bool = false
-    private var flipWorkItem: DispatchWorkItem?
+    var flipWorkItem: DispatchWorkItem?
 
     @Published var isTransitioning: Bool = false
     private var transitionWorkItem: DispatchWorkItem?
@@ -681,64 +681,7 @@ final class MusicManager: ObservableObject {
         }
     }
 
-    private func triggerFlipAnimation() {
-        // Cancel any existing animation
-        flipWorkItem?.cancel()
-
-        // Create a new animation
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.isFlipping = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                self?.isFlipping = false
-            }
-        }
-
-        flipWorkItem = workItem
-        DispatchQueue.main.async(execute: workItem)
-    }
-
-    private func updateArtwork(_ artworkData: Data) {
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-
-            if let artworkImage = NSImage(data: artworkData) {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.artworkData == artworkData else { return }
-                    self.usingAppIconForArtwork = false
-                    self.updateAlbumArt(newAlbumArt: artworkImage)
-                }
-            }
-        }
-    }
-
-    private func updateIdleState(state: Bool) {
-        if state {
-            isPlayerIdle = false
-            debounceIdleTask?.cancel()
-        } else {
-            debounceIdleTask?.cancel()
-            debounceIdleTask = Task { [weak self] in
-                guard let self = self else { return }
-                try? await Task.sleep(for: .seconds(Defaults[.waitInterval]))
-                withAnimation {
-                    self.isPlayerIdle = !self.isPlaying
-                }
-            }
-        }
-    }
-
-    private var workItem: DispatchWorkItem?
-
-    func updateAlbumArt(newAlbumArt: NSImage) {
-        workItem?.cancel()
-        averageColorTask?.cancel()
-        withAnimation(.smooth) {
-            self.albumArt = newAlbumArt
-            if Defaults[.coloredSpectrogram] {
-                self.calculateAverageColor()
-            }
-        }
-    }
+    var workItem: DispatchWorkItem?
 
     // MARK: - Playback Position Estimation
     func estimatedPlaybackPosition(at date: Date = Date()) -> TimeInterval {
@@ -749,220 +692,6 @@ final class MusicManager: ObservableObject {
         return min(max(0, estimated), songDuration)
     }
 
-    func calculateAverageColor() {
-        let artwork = albumArt
-        averageColorTask = Task { [weak self, artwork] in
-            let color = await artwork.averageColor()
-            let vibrant = await artwork.vibrantColors()
-            let profile = await Task.detached(priority: .utility) { ArtworkAnalyzer.analyze(artwork) }.value
-            let soft = await Task.detached(priority: .utility) { ArtworkAnalyzer.softImage(artwork) }.value
-            guard !Task.isCancelled,
-                  let self,
-                  self.albumArt === artwork else {
-                return
-            }
-
-            withAnimation(.smooth) {
-                self.avgColor = color ?? .white
-                self.vibrantColor = vibrant?.primary
-                self.vibrantSecondaryColor = vibrant?.secondary
-                self.artworkProfile = artwork === defaultImage ? nil : profile
-                self.artworkSoft = artwork === defaultImage ? nil : soft
-            }
-        }
-    }
-
-    private var lastToastKey = ""
-    private var toastTask: Task<Void, Never>?
-
-    /// The song-change toast: album art drops out of the notch with the
-    /// title, then folds back. Waits a beat so artwork and its colour have
-    /// settled, and only fires for an actual new track (not pause/resume).
-    private func showTrackToast() {
-        toastTask?.cancel()
-        toastTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(700))
-            guard let self, !Task.isCancelled, self.isPlaying, !self.songTitle.isEmpty else { return }
-            let key = "\(self.songTitle)|\(self.artistName)|\(self.bundleIdentifier ?? "")"
-            guard key != self.lastToastKey else { return }
-            self.lastToastKey = key
-            guard NotchControl.currentViewModel()?.notchState != .open else { return }
-            let hasArt = !self.usingAppIconForArtwork && self.albumArt !== defaultImage
-            let banner = CustomBanner(
-                kind: .track,
-                title: self.songTitle,
-                subtitle: self.artistName.isEmpty ? nil : self.artistName,
-                symbol: "music.note",
-                artwork: hasArt ? self.albumArt : nil,
-                accent: self.vibrantColor ?? (hasArt ? self.avgColor : nil)
-            )
-            var drop = NotchBanner(
-                id: "track-toast",
-                content: .custom(banner),
-                priority: .low,
-                duration: Defaults[.trackChangeToastDuration],
-                requeueIfPreempted: false
-            )
-            drop.silent = true
-            NotchBannerCenter.shared.submit(drop)
-        }
-    }
-
-    private func updateSneakPeek() {
-        guard isPlaying else { return }
-        if Defaults[.trackChangeToast] {
-            showTrackToast()
-            return
-        }
-        guard Defaults[.enableSneakPeek] else { return }
-        if Defaults[.sneakPeekStyles] == .standard {
-            NotchUIEventBus.events.send(.sneakPeek(type: .music, value: 0))
-        } else {
-            NotchUIEventBus.events.send(.expandingView(type: .music))
-        }
-    }
-
-    // MARK: - Public Methods for controlling playback
-    func playPause() {
-        Task {
-            await activeController?.togglePlay()
-        }
-    }
-
-    func play() {
-        Task {
-            await activeController?.play()
-        }
-    }
-
-    func pause() {
-        Task {
-            await activeController?.pause()
-        }
-    }
-
-    func toggleShuffle() {
-        Task {
-            await activeController?.toggleShuffle()
-        }
-    }
-
-    func toggleRepeat() {
-        Task {
-            await activeController?.toggleRepeat()
-        }
-    }
-
-    func togglePlay() {
-        Task {
-            await activeController?.togglePlay()
-        }
-    }
-
-    func nextTrack() {
-        Task {
-            await activeController?.nextTrack()
-        }
-    }
-
-    func previousTrack() {
-        Task {
-            await activeController?.previousTrack()
-        }
-    }
-
-    func seek(to position: TimeInterval) {
-        Task {
-            await activeController?.seek(to: position)
-        }
-    }
-    func skip(seconds: TimeInterval) {
-        let newPos = min(max(0, elapsedTime + seconds), songDuration)
-        seek(to: newPos)
-    }
-
-    func setVolume(to level: Double) {
-        if let controller = activeController {
-            Task {
-                await controller.setVolume(level)
-            }
-        }
-    }
-    func openMusicApp() {
-        guard let bundleID = bundleIdentifier else {
-            Log.music.error("Error: appBundleIdentifier is nil")
-            return
-        }
-
-        let workspace = NSWorkspace.shared
-        if let appURL = workspace.urlForApplication(withBundleIdentifier: bundleID) {
-            let configuration = NSWorkspace.OpenConfiguration()
-            workspace.openApplication(at: appURL, configuration: configuration) { (_, error) in
-                if let error = error {
-                    Log.music.error("Failed to launch app with bundle ID: \(bundleID), error: \(error)")
-                } else {
-                    Log.music.debug("Launched app with bundle ID: \(bundleID)")
-                }
-            }
-        } else {
-            Log.music.error("Failed to find app with bundle ID: \(bundleID)")
-        }
-    }
-
-    func forceUpdate() {
-        // Request immediate update from the active controller
-        Task { [weak self] in
-            if self?.activeController?.isActive() == true {
-                if let youtubeController = self?.activeController as? YouTubeMusicController {
-                    await youtubeController.pollPlaybackState()
-                } else {
-                    await self?.activeController?.updatePlaybackInfo()
-                }
-            }
-        }
-    }
-
-    func syncVolumeFromActiveApp() async {
-        // Check if bundle identifier is valid and if the app is actually running
-        guard let bundleID = bundleIdentifier, !bundleID.isEmpty,
-              NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == bundleID }) else { return }
-
-        var script: String?
-        if bundleID == MediaAppBundleID.appleMusic {
-            script = """
-            tell application "Music"
-                if it is running then
-                    get sound volume
-                else
-                    return 50
-                end if
-            end tell
-            """
-        } else if bundleID == MediaAppBundleID.spotify {
-            script = """
-            tell application "Spotify"
-                if it is running then
-                    get sound volume
-                else
-                    return 50
-                end if
-            end tell
-            """
-        } else {
-            // For unsupported apps, don't sync volume
-            return
-        }
-
-        if let volumeScript = script,
-           let result = try? await AppleScriptHelper.execute(volumeScript) {
-            let volumeValue = result.int32Value
-            let currentVolume = Double(volumeValue) / 100.0
-
-            await MainActor.run {
-                if abs(currentVolume - self.volume) > 0.01 {
-                    self.volume = currentVolume
-                }
-            }
-        }
-    }
+    var lastToastKey = ""
+    var toastTask: Task<Void, Never>?
 }
