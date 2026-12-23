@@ -43,6 +43,26 @@ enum LyricsDiskCache {
         prune()
     }
 
+    /// Cached songs whose words contain the query, newest first. Reads the cache folder, so call it off the main thread.
+    nonisolated static func search(_ query: String, limit: Int = 6) -> [(line: String, modified: Date)] {
+        guard query.trimmingCharacters(in: .whitespaces).count >= 3,
+              let caches = try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+              let files = try? FileManager.default.contentsOfDirectory(
+                at: caches.appendingPathComponent("BoringNotch/Lyrics", isDirectory: true),
+                includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return [] }
+        let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+        var found: [(String, Date)] = []
+        for (url, date) in dated {
+            guard let data = try? Data(contentsOf: url), let lyrics = try? JSONDecoder().decode(CachedLyrics.self, from: data),
+                  let line = UniversalSearch.matchingLine(in: lyrics.plain, query: query) else { continue }
+            found.append((line, date))
+            if found.count >= limit { break }
+        }
+        return found
+    }
+
     private static func prune() {
         guard let folder,
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]),

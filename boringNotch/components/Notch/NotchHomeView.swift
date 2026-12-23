@@ -570,30 +570,39 @@ struct NotchHomeView: View {
         Defaults[.showMirror] && vm.camera.cameraAvailable && vm.camera.isSessionRunning
     }
 
-    private var mainContent: some View {
-        HStack(alignment: .top, spacing: (shouldShowCamera && Defaults[.showCalendar]) ? 10 : 15) {
+    private var modules: [HomeModule] {
+        HomeLayout.visibleModules(order: Defaults[.homeModuleOrder], calendar: Defaults[.showCalendar], mirror: shouldShowCamera)
+    }
+
+    @ViewBuilder
+    private func moduleView(_ module: HomeModule) -> some View {
+        switch module {
+        case .music:
             MusicPlayerView(
                 albumArtNamespace: albumArtNamespace,
                 horizontalMediaGestureFeedback: horizontalMediaGestureFeedback,
                 isHoveringMusicArea: $isHoveringMusicArea
             )
+        case .calendar:
+            CalendarView()
+                .frame(width: shouldShowCamera ? 170 : 215)
+                .onHover { isHovering in
+                    vm.isHoveringCalendar = isHovering
+                }
+                .environmentObject(vm)
+                .transition(.opacity)
+        case .mirror:
+            CameraPreviewView(camera: vm.camera)
+                .scaledToFit()
+                .opacity(vm.notchState == .closed ? 0 : 1)
+                .animation(NotchAccessibility.animation(.interactiveSpring(response: 0.32, dampingFraction: 0.76, blendDuration: 0)), value: shouldShowCamera)
+        }
+    }
 
-            if Defaults[.showCalendar] {
-                CalendarView()
-                    .frame(width: shouldShowCamera ? 170 : 215)
-                    .onHover { isHovering in
-                        vm.isHoveringCalendar = isHovering
-                    }
-                    .environmentObject(vm)
-                    .transition(.opacity)
-            }
-
-            if shouldShowCamera {
-                CameraPreviewView(camera: vm.camera)
-                    .scaledToFit()
-                    .opacity(vm.notchState == .closed ? 0 : 1)
-                    .animation(.interactiveSpring(response: 0.32, dampingFraction: 0.76, blendDuration: 0), value: shouldShowCamera)
-                
+    private var mainContent: some View {
+        HStack(alignment: .top, spacing: (shouldShowCamera && Defaults[.showCalendar]) ? 10 : 15) {
+            ForEach(modules) { module in
+                moduleView(module)
             }
         }
         .transition(.opacity)

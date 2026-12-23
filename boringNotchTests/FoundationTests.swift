@@ -94,3 +94,85 @@ final class FoundationTests: XCTestCase {
         XCTAssertFalse(AccessibilityOverride.off.resolve(system: true))
     }
 }
+
+// MARK: Phase 2 — layout, pins, search
+
+final class LayoutAndSearchTests: XCTestCase {
+    func testStoredListsAreRepairedAndStayOrdered() {
+        XCTAssertEqual(HomeLayout.normalized([HomeModule.mirror, .mirror]), [.mirror, .music, .calendar])
+        XCTAssertEqual(HomeLayout.normalized([HomeModule]()), HomeModule.allCases)
+    }
+
+    func testModulesObeyTheirSwitchesButMusicStays() {
+        let order: [HomeModule] = [.calendar, .music, .mirror]
+        XCTAssertEqual(HomeLayout.visibleModules(order: order, calendar: true, mirror: false), [.calendar, .music])
+        XCTAssertEqual(HomeLayout.visibleModules(order: order, calendar: false, mirror: false), [.music])
+    }
+
+    func testTabsAreLimitedToWhatIsAvailableAndHomeNeverDisappears() {
+        let order: [NotchTab] = [.tasks, .shelf, .home, .search]
+        XCTAssertEqual(HomeLayout.visibleTabs(order: order, available: [.tasks]), [.tasks, .home])
+        XCTAssertEqual(HomeLayout.visibleTabs(order: order, available: []), [.home])
+        XCTAssertEqual(HomeLayout.landingTab(preferred: .shelf, visible: [.home, .tasks]), .home)
+        XCTAssertEqual(HomeLayout.landingTab(preferred: .tasks, visible: [.home, .tasks]), .tasks)
+    }
+
+    func testMovingStopsAtTheEnds() {
+        XCTAssertEqual(HomeLayout.moved([1, 2, 3], 1, by: -1), [1, 2, 3])
+        XCTAssertEqual(HomeLayout.moved([1, 2, 3], 2, by: 1), [1, 3, 2])
+    }
+
+    func testPinningTwiceUnpinsAndTheListIsCapped() {
+        let a = PinStore.link(URL(string: "https://example.com")!)
+        let once = PinStore.toggled(a, in: [])
+        XCTAssertEqual(once.count, 1)
+        XCTAssertTrue(PinStore.toggled(a, in: once).isEmpty)
+        let many = (0..<80).reduce([PinnedItem]()) { PinStore.toggled(PinStore.text("note \($1)"), in: $0) }
+        XCTAssertEqual(many.count, PinStore.limit)
+        XCTAssertEqual(many.first?.payload, "note 79")
+    }
+
+    func testPinsForFilesThatAreGoneArePruned() {
+        let gone = PinStore.file(URL(fileURLWithPath: "/definitely/not/here.txt"))
+        let text = PinStore.text("keep")
+        XCTAssertEqual(PinStore.pruned([gone, text], fileExists: { _ in false }), [text])
+    }
+
+    func testQueryPrefixes() {
+        XCTAssertEqual(SearchQuery.parse("@clip invoice"), SearchQuery(text: "invoice", source: .clipboard))
+        XCTAssertEqual(SearchQuery.parse("#"), SearchQuery(text: "", pinnedOnly: true))
+        XCTAssertTrue(SearchQuery.parse("> clear").isCommand)
+        XCTAssertEqual(SearchQuery.parse("> clear").text, "clear")
+        XCTAssertEqual(SearchQuery.parse("@nonsense hello").text, "@nonsense hello", "an unknown handle is just text")
+        XCTAssertTrue(SearchQuery.parse("   ").isEmpty)
+    }
+
+    func testResultsFilterBySourceAndPutPinsFirst() {
+        func hit(_ id: String, _ source: SearchSource, _ title: String, pinned: Bool = false) -> SearchHit {
+            SearchHit(id: id, source: source, title: title, symbol: "x", pinned: pinned, action: .copy(title))
+        }
+        let hits = [hit("1", .clipboard, "invoice march"), hit("2", .pins, "invoice pinned", pinned: true), hit("3", .shelf, "invoice.pdf")]
+        let all = UniversalSearch.results(for: SearchQuery.parse("invoice"), in: hits)
+        XCTAssertEqual(all.first?.id, "2")
+        XCTAssertEqual(UniversalSearch.results(for: SearchQuery.parse("@shelf invoice"), in: hits).map(\.id), ["3"])
+        XCTAssertEqual(UniversalSearch.results(for: SearchQuery.parse("#"), in: hits).map(\.id), ["2"])
+        XCTAssertTrue(UniversalSearch.results(for: SearchQuery.parse("zzz"), in: hits).isEmpty)
+    }
+
+    func testEachSourceIsLimited() {
+        let hits = (0..<20).map { SearchHit(id: "\($0)", source: .clipboard, title: "note \($0)", symbol: "x", action: .copy("")) }
+        XCTAssertEqual(UniversalSearch.results(for: SearchQuery.parse("note"), in: hits).count, UniversalSearch.perSourceLimit)
+    }
+
+    func testLyricLineMatching() {
+        let lyrics = "First line\nThe quick brown fox\nLast one"
+        XCTAssertEqual(UniversalSearch.matchingLine(in: lyrics, query: "BROWN"), "The quick brown fox")
+        XCTAssertNil(UniversalSearch.matchingLine(in: lyrics, query: "b"), "one letter is too short to search")
+    }
+
+    func testCommandsAreSearchableAndOnlyClearingIsDestructive() {
+        XCTAssertEqual(SearchCommand.matching("settings").first?.kind, .openSettings)
+        XCTAssertEqual(SearchCommand.all.filter(\.destructive).map(\.kind), [.clearClipboard])
+        XCTAssertEqual(SearchCommand.matching("").count, SearchCommand.all.count)
+    }
+}

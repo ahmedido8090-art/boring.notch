@@ -416,6 +416,13 @@ final class BoringViewCoordinator: ObservableObject {
     }
 
     func showEmpty() {
-        currentView = .home
+        currentView = landingView
+    }
+
+    /// The tab the notch opens on, from Layout settings; home when that tab isn't available.
+    var landingView: NotchViews {
+        let visible = tabs.map(\.view)
+        let preferred = Defaults[.defaultTab].notchView
+        return visible.contains(preferred) ? preferred : .home
     }
 }

@@ -15,12 +15,26 @@ struct TabModel: Identifiable {
     let view: NotchViews
 }
 
-/// Home always; Shelf and Tasks only while their features are on.
+/// Home always; Shelf, Tasks and Search only while their features are on, in the order chosen in Layout settings.
 var tabs: [TabModel] {
-    var result = [TabModel(label: "Home", icon: "house.fill", view: .home)]
-    if Defaults[.boringShelf] { result.append(TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)) }
-    if Defaults[.tasksEnabled] { result.append(TabModel(label: "Tasks", icon: "checklist", view: .tasks)) }
-    return result
+    var available: Set<NotchTab> = [.home]
+    if Defaults[.boringShelf] { available.insert(.shelf) }
+    if Defaults[.tasksEnabled] { available.insert(.tasks) }
+    if FeatureFlag.universalSearch.isEnabled { available.insert(.search) }
+    return HomeLayout.visibleTabs(order: Defaults[.tabOrder], available: available).map { tab in
+        TabModel(label: tab.title, icon: tab.symbol, view: tab.notchView)
+    }
+}
+
+extension NotchTab {
+    var notchView: NotchViews {
+        switch self {
+        case .home: .home
+        case .shelf: .shelf
+        case .tasks: .tasks
+        case .search: .search
+        }
+    }
 }
 
 struct TabSelectionView: View {
@@ -31,7 +45,7 @@ struct TabSelectionView: View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
                     TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
-                        withAnimation(.smooth) {
+                        withAnimation(NotchAccessibility.animation(.smooth)) {
                             coordinator.currentView = tab.view
                         }
                     }
