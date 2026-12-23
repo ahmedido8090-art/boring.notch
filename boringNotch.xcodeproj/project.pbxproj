@@ -98,7 +98,6 @@
 		14D570CB2C5F4B2C0011E668 /* BatteryStatusViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570CA2C5F4B2C0011E668 /* BatteryStatusViewModel.swift */; };
 		14D570D22C5F6C6A0011E668 /* BoringExtrasMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570D12C5F6C6A0011E668 /* BoringExtrasMenu.swift */; };
 		167BAED66F0B2000FFB79C08 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74416767BCD4D66C650FF5AF /* ClipboardHistory.swift */; };
-		18B272372B70D5077789EBB4 /* PillOSD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6905D89F67BC4653CF5776C8 /* PillOSD.swift */; };
 		1A8B65187F974EE9B7664F5C /* VisualEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0268933F488E47DFB58E48CF /* VisualEffectView.swift */; };
 		1B64D7D51DFD37F17912067E /* TaskIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B3A182AD7ACC02AF7739F2 /* TaskIntents.swift */; };
 		201C3E071A104384B8629328 /* AudioOutputRouteResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAD1670A870402D88BFFE47 /* AudioOutputRouteResolver.swift */; };
@@ -179,7 +178,6 @@
 		C1A6A2B02D00000100000001 /* CameraSessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A6A2AF2D00000100000001 /* CameraSessionEngine.swift */; };
 		C1A6A2B12D00000100000001 /* CameraModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A6A2AE2D00000100000001 /* CameraModel.swift */; };
 		C753579611800541624E6461 /* LyricsDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E957630C7BFCD060C3C07872 /* LyricsDiskCache.swift */; };
-		D1361FE5B7DF0EF302104713 /* SegmentedOSD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6767B25A5909CD8E3310593F /* SegmentedOSD.swift */; };
 		E53DC6B22725313AC4B1C2CE /* LRCParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F53CB3237E3C418B5FED88E /* LRCParser.swift */; };
 		F073422D66061F6197BC7E09 /* NotchBannerCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 024C025A424CA428881D3481 /* NotchBannerCenter.swift */; };
 		F1F2A0A100000000000000F1 /* AudioCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2A0A200000000000000F2 /* AudioCaptureManager.swift */; };
@@ -336,8 +334,6 @@
 		59D8C23B2E589FAA00147B33 /* VolumeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeManager.swift; sourceTree = "<group>"; };
 		61F20E44C65E4DA1945BFF5C /* MediaAppBundleID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAppBundleID.swift; sourceTree = "<group>"; };
 		628D8B2792E301DD54F83AA0 /* NotificationDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationDrop.swift; sourceTree = "<group>"; };
-		6767B25A5909CD8E3310593F /* SegmentedOSD.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SegmentedOSD.swift; path = boringNotch/components/OSD/Views/SegmentedOSD.swift; sourceTree = SOURCE_ROOT; };
-		6905D89F67BC4653CF5776C8 /* PillOSD.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PillOSD.swift; path = boringNotch/components/OSD/Views/PillOSD.swift; sourceTree = SOURCE_ROOT; };
 		693DAE8C984206BD0D6BB2F0 /* NotificationLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationLiveActivity.swift; sourceTree = "<group>"; };
 		6C4E006C8464AA163D9A1156 /* ClipboardSmartText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClipboardSmartText.swift; path = boringNotch/helpers/ClipboardSmartText.swift; sourceTree = SOURCE_ROOT; };
 		718A237B74D42555DD8AB8C1 /* BannerHitPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerHitPanel.swift; sourceTree = "<group>"; };
@@ -815,8 +811,6 @@
 				12C58C9A3BF3BD918E743AF2 /* FileConverter.swift */,
 				F3FBD0A640CEA9F6E7E16D7F /* DownloadSorter.swift */,
 				574341EA5F17D21F1D4C41EC /* TourPreviews.swift */,
-				6905D89F67BC4653CF5776C8 /* PillOSD.swift */,
-				6767B25A5909CD8E3310593F /* SegmentedOSD.swift */,
 				B08DFF1BE851317B6E3CD2BB /* CardOSD.swift */,
 			);
 			sourceTree = "<group>";
@@ -1358,8 +1352,6 @@
 				8EFCD9287E62DAB4BFE61E54 /* FileConverter.swift in Sources */,
 				4667D94BD8EE5B625C9639AB /* DownloadSorter.swift in Sources */,
 				B714A4AB18CF4D9288B81E06 /* TourPreviews.swift in Sources */,
-				18B272372B70D5077789EBB4 /* PillOSD.swift in Sources */,
-				D1361FE5B7DF0EF302104713 /* SegmentedOSD.swift in Sources */,
 				7A6F8D2881A5983F040ED040 /* CardOSD.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

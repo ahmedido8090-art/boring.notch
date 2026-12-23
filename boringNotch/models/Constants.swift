@@ -332,17 +332,22 @@ enum OptionKeyAction: String, CaseIterable, Identifiable, Defaults.Serializable 
 /// How the volume / brightness overlay looks.
 enum OSDStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
     case card
-    case segments
-    case pill
     case classic
 
     var id: String { rawValue }
 
+    /// Styles tried during development ("pill", "segments") fall back to the card.
+    init?(rawValue: String) {
+        switch rawValue {
+        case "classic": self = .classic
+        case "card", "pill", "segments": self = .card
+        default: return nil
+        }
+    }
+
     var localizedString: String {
         switch self {
         case .card: return String(localized: "Card", comment: "OSD style")
-        case .segments: return String(localized: "Segments", comment: "OSD style")
-        case .pill: return String(localized: "Pill", comment: "OSD style")
         case .classic: return String(localized: "Classic", comment: "OSD style")
         }
     }

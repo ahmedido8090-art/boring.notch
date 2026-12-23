@@ -13,13 +13,10 @@ public struct DraggableProgressBar: View {
     public var onChange: ((CGFloat) -> Void)?
     public var accentColor: Color?
     public var compact: Bool = false
-    /// When set, overrides the usual bar height (used by the pill overlay).
-    public var thickness: CGFloat?
 
     @State private var isDragging = false
 
-    public init(value: Binding<CGFloat>, onChange: ((CGFloat) -> Void)? = nil, accentColor: Color? = nil, compact: Bool = false, thickness: CGFloat? = nil) {
-        self.thickness = thickness
+    public init(value: Binding<CGFloat>, onChange: ((CGFloat) -> Void)? = nil, accentColor: Color? = nil, compact: Bool = false) {
         self._value = value
         self.onChange = onChange
         self.accentColor = accentColor
@@ -55,7 +52,7 @@ public struct DraggableProgressBar: View {
                 }
             }
         }
-        .frame(height: thickness.map { isDragging ? $0 + 2 : $0 } ?? (compact ? (Defaults[.inlineOSD] ? 6 : 7) : (Defaults[.inlineOSD] ? (isDragging ? 8 : 5) : (isDragging ? 9 : 6))))
+        .frame(height: compact ? (Defaults[.inlineOSD] ? 6 : 7) : (Defaults[.inlineOSD] ? (isDragging ? 8 : 5) : (isDragging ? 9 : 6)))
     }
 
     private func fillStyle() -> AnyShapeStyle {

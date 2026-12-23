@@ -584,10 +584,9 @@ struct ContentView: View {
                                       }
                                   }
                               )
-                              .padding(.top, Defaults[.osdStyle] == .classic ? 0 : 2)
-                              .padding(.bottom, Defaults[.osdStyle] == .classic ? 10 : 12)
-                              .padding(.leading, Defaults[.osdStyle] == .classic ? 4 : 10)
-                              .padding(.trailing, Defaults[.osdStyle] == .classic ? 8 : 12)
+                              .padding(.bottom, 10)
+                              .padding(.leading, 4)
+                              .padding(.trailing, 8)
                           }
                            // Old sneak peek music
                            else if coordinator.sneakPeekState(for: vm.screenUUID).type == .music {

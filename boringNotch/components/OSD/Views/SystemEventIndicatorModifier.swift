@@ -19,11 +19,7 @@ struct SystemEventIndicatorModifier: View {
     var body: some View {
         switch Defaults[.osdStyle] {
         case .card:
-            EmptyView()
-        case .segments:
-            SegmentedOSD(eventType: eventType, value: $value, icon: icon, accent: accent, sendEventBack: sendEventBack)
-        case .pill:
-            PillOSD(eventType: eventType, value: $value, icon: icon, accent: accent, sendEventBack: sendEventBack)
+            EmptyView()   // drawn by CardOSDController in its own panel
         case .classic:
             classicBody
         }

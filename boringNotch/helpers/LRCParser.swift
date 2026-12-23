@@ -26,7 +26,14 @@ enum LRCParser {
     private static let lineStamp = try! NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]"#)
     private static let wordStamp = try! NSRegularExpression(pattern: #"<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>"#)
 
+    /// `[offset:+500]` shifts every line: a positive value shows the lyrics that many milliseconds sooner.
+    private static let offsetTag = try! NSRegularExpression(pattern: #"^\s*\[offset:\s*([+-]?\d+)\s*\]"#, options: [.anchorsMatchLines, .caseInsensitive])
+
     static func parse(_ lrc: String) -> [LyricLine] {
+        var shift = 0.0
+        if let match = offsetTag.firstMatch(in: lrc, range: NSRange(location: 0, length: (lrc as NSString).length)) {
+            shift = (Double((lrc as NSString).substring(with: match.range(at: 1))) ?? 0) / 1000
+        }
         var result: [LyricLine] = []
         for rawLine in lrc.split(whereSeparator: \.isNewline) {
             let line = String(rawLine)
@@ -45,9 +52,10 @@ enum LRCParser {
             let body = (line as NSString).substring(from: end).trimmingCharacters(in: .whitespaces)
             let (text, words) = splitWords(body)
             guard !text.isEmpty else { continue }
-            for time in times {
+            for rawTime in times {
+                let time = max(0, rawTime - shift)
                 var entry = LyricLine(time: time, text: text, words: nil)
-                if let words { entry.words = words.map { WordTiming(offset: max(0, $0.offset - time), text: $0.text) } }
+                if let words { entry.words = words.map { WordTiming(offset: max(0, $0.offset - rawTime), text: $0.text) } }
                 result.append(entry)
             }
         }

@@ -31,6 +31,10 @@ final class LyricsService: ObservableObject {
     }
     private let lyricsCache = NSCache<NSString, LyricsEntry>()
     private var currentFetchTask: Task<Void, Never>?
+    /// Bumped for every new fetch or clear, so a slow fetch for an earlier track can't overwrite newer lyrics.
+    private var fetchGeneration = 0
+    /// Key of the track whose lyrics are shown or being fetched.
+    private var activeKey: String?
 
     private init() {}
 
@@ -40,16 +44,22 @@ final class LyricsService: ObservableObject {
     /// `duration` (seconds, 0 if unknown) picks the right version of the song: lyric sites
     /// often list several cuts with different lengths, and the wrong one throws off the timing.
     func fetchLyrics(bundleIdentifier: String?, title: String, artist: String, duration: Double = 0) async {
-        // Cancel any pending fetch
-        currentFetchTask?.cancel()
-
         guard !title.isEmpty else {
             clearLyrics()
             return
         }
 
-        // Check cache first
         let cacheKey = cacheKey(title: title, artist: artist)
+        // The player re-announcing the same track must not restart the fetch (that flashed "Loading lyrics…").
+        if cacheKey == activeKey, isFetchingLyrics || !currentLyrics.isEmpty { return }
+
+        // Cancel any pending fetch
+        currentFetchTask?.cancel()
+        fetchGeneration += 1
+        let generation = fetchGeneration
+        activeKey = cacheKey
+
+        // Check cache first
         if let cached = lyricsCache.object(forKey: cacheKey as NSString) {
             apply(plain: cached.plain, lines: cached.lines)
             isFetchingLyrics = false
@@ -74,6 +84,7 @@ final class LyricsService: ObservableObject {
                 if let lyrics = await self.fetchAppleMusicLyrics() {
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
+                        guard self.fetchGeneration == generation else { return }
                         self.apply(plain: lyrics, lines: [])
                         self.isFetchingLyrics = false
                         self.lyricsCache.setObject(LyricsEntry(plain: lyrics, lines: []), forKey: cacheKey as NSString)
@@ -88,6 +99,7 @@ final class LyricsService: ObservableObject {
 
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard self.fetchGeneration == generation else { return }
                 self.apply(plain: webResult.plain, lines: webResult.lines)
                 self.isFetchingLyrics = false
                 if !webResult.plain.isEmpty {
@@ -105,6 +117,8 @@ final class LyricsService: ObservableObject {
     func clearLyrics() {
         currentFetchTask?.cancel()
         currentFetchTask = nil
+        fetchGeneration += 1
+        activeKey = nil
         apply(plain: "", lines: [])
         isFetchingLyrics = false
     }
@@ -197,22 +211,22 @@ final class LyricsService: ObservableObject {
         }
 
         // Try with artist first, then without if no results
-        let searchStrategies: [String] = {
-            var strategies: [String] = []
+        let searchStrategies: [(url: String, titleOnly: Bool)] = {
+            var strategies: [(String, Bool)] = []
 
             // Strategy 1: Search with artist (if provided)
             if !cleanArtist.isEmpty,
                let encodedArtist = cleanArtist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-                strategies.append("https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)")
+                strategies.append(("https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)", false))
             }
 
             // Strategy 2: Search with title only (always include as fallback)
-            strategies.append("https://lrclib.net/api/search?track_name=\(encodedTitle)")
+            strategies.append(("https://lrclib.net/api/search?track_name=\(encodedTitle)", true))
 
             return strategies
         }()
 
-        for urlString in searchStrategies {
+        for (urlString, titleOnly) in searchStrategies {
             guard let url = URL(string: urlString) else { continue }
 
             do {
@@ -225,7 +239,9 @@ final class LyricsService: ObservableObject {
                 }
 
                 if let jsonArray = try JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-                   let first = findBestMatch(in: jsonArray, title: cleanTitle, artist: cleanArtist, duration: duration) {
+                   let first = findBestMatch(
+                    in: LyricsMatcher.plausible(jsonArray, title: cleanTitle, artist: cleanArtist, duration: duration, titleOnlySearch: titleOnly),
+                    title: cleanTitle, artist: cleanArtist, duration: duration) {
                     let plain = (first["plainLyrics"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     let synced = (first["syncedLyrics"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
@@ -316,5 +332,29 @@ final class LyricsService: ObservableObject {
             .folding(options: .diacriticInsensitive, locale: .current)
             .replacingOccurrences(of: "\u{FFFD}", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+
+/// Drops search hits that are almost certainly a different song, so wrong lyrics are never shown
+/// (showing none is better than lyrics of another track).
+enum LyricsMatcher {
+    static func plausible(_ results: [[String: Any]], title: String, artist: String, duration: Double, titleOnlySearch: Bool) -> [[String: Any]] {
+        let wantedTitle = title.lowercased()
+        let wantedArtist = artist.lowercased()
+        return results.filter { result in
+            let resultTitle = (result["trackName"] as? String ?? "").lowercased()
+            guard resultTitle == wantedTitle || resultTitle.contains(wantedTitle) || wantedTitle.contains(resultTitle), !resultTitle.isEmpty else { return false }
+            // A title-only search returns every song with that name: with a known artist, the hit has to be
+            // by that artist, or at least the same length as the playing track.
+            if titleOnlySearch, !wantedArtist.isEmpty {
+                let resultArtist = (result["artistName"] as? String ?? "").lowercased()
+                let sameArtist = !resultArtist.isEmpty && (resultArtist == wantedArtist || resultArtist.contains(wantedArtist) || wantedArtist.contains(resultArtist))
+                let resultDuration = result["duration"] as? Double ?? 0
+                let sameLength = duration > 0 && resultDuration > 0 && abs(resultDuration - duration) <= 3
+                return sameArtist || sameLength
+            }
+            return true
+        }
     }
 }
