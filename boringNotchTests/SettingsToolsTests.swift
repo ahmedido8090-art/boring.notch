@@ -36,14 +36,18 @@ final class SettingsToolsTests: XCTestCase {
     }
 
     func testResetRemovesOnlyThatFeaturesKeys() {
-        let suite = UserDefaults(suiteName: "SettingsToolsTests-\(UUID().uuidString)")!
+        let name = "SettingsToolsTests-\(UUID().uuidString)"
+        let suite = UserDefaults(suiteName: name)!
         suite.set("wave", forKey: "notchVisualizerStyle")
         suite.set(true, forKey: "notchVisualizerEdgeGlow")
         suite.set(0.5, forKey: "deviceVolumes")
         let count = SettingsTools.reset(feature: "visualizer", defaults: suite, keys: ["notchVisualizerStyle", "notchVisualizerEdgeGlow", "deviceVolumes"])
         XCTAssertEqual(count, 1)
-        XCTAssertNil(suite.object(forKey: "notchVisualizerStyle"))
-        XCTAssertNotNil(suite.object(forKey: "notchVisualizerEdgeGlow"), "the glow is its own feature")
-        XCTAssertNotNil(suite.object(forKey: "deviceVolumes"))
+        // Read what is actually stored in the suite: object(forKey:) would also answer with defaults
+        // that other tests registered for the whole process, which made this test order-dependent.
+        let stored = suite.persistentDomain(forName: name) ?? [:]
+        XCTAssertNil(stored["notchVisualizerStyle"])
+        XCTAssertNotNil(stored["notchVisualizerEdgeGlow"], "the glow is its own feature")
+        XCTAssertNotNil(stored["deviceVolumes"])
     }
 }
