@@ -114,7 +114,7 @@ struct DeviceTimePreview: View {
             Image(systemName: "airpodspro").font(.system(size: 26))
             VStack(alignment: .leading, spacing: 1) {
                 Text("AirPods Pro").font(.system(size: 13, weight: .semibold))
-                Text("Connected · works for about 4 h 30 min")
+                Text("Connected · works ~4 h 30 min")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
             }
             Spacer(minLength: 0)

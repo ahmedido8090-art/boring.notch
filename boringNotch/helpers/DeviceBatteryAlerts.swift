@@ -120,8 +120,8 @@ struct DeviceBatteryTracker: Equatable {
 
     static func describeWorks(minutes: Int) -> String {
         minutes < 60
-            ? String(localized: "works for about \(minutes) min")
-            : String(localized: "works for about \(minutes / 60) h \(minutes % 60) min")
+            ? String(localized: "works ~\(minutes) min")
+            : String(localized: "works ~\(minutes / 60) h \(minutes % 60) min")
     }
 
     /// "Left earbud", "Case"... for the charge-complete banner.

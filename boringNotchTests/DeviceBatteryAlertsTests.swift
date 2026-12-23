@@ -90,7 +90,7 @@ final class DeviceBatteryAlertsTests: XCTestCase {
         let tracker = DeviceBatteryTracker(learnedRate: 20)
         XCTAssertEqual(tracker.minutesLeft(from: 80), 240)
         XCTAssertNil(DeviceBatteryTracker().minutesLeft(from: 80))
-        XCTAssertEqual(DeviceBatteryTracker.describeWorks(minutes: 90), "works for about 1 h 30 min")
+        XCTAssertEqual(DeviceBatteryTracker.describeWorks(minutes: 90), "works ~1 h 30 min")
     }
 
     func testMeasuredRateIsBlendedIntoTheLearnedOne() throws {

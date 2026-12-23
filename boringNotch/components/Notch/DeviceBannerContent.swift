@@ -36,7 +36,9 @@ struct DeviceBannerContent: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
+            .layoutPriority(1)
 
             Spacer(minLength: 0)
 
