@@ -176,3 +176,46 @@ final class LayoutAndSearchTests: XCTestCase {
         XCTAssertEqual(SearchCommand.matching("").count, SearchCommand.all.count)
     }
 }
+
+// MARK: Phase 3 — feedback and motion
+
+final class FeedbackAndMotionTests: XCTestCase {
+    func testOffMeansNoHapticAndSoundsFollowTheirSwitch() {
+        let quiet = NotchFeedback.plan(for: .drop, hapticsOn: false, strength: .firm, soundsOn: false, pack: .soft, volume: 0.5)
+        XCTAssertNil(quiet.haptic)
+        XCTAssertNil(quiet.sound)
+        let loud = NotchFeedback.plan(for: .drop, hapticsOn: true, strength: .firm, soundsOn: true, pack: .soft, volume: 0.5)
+        XCTAssertEqual(loud.haptic, .levelChange)
+        XCTAssertEqual(loud.sound, "Tink")
+        XCTAssertNil(NotchFeedback.plan(for: .drop, hapticsOn: true, strength: .off, soundsOn: true, pack: .soft, volume: 1).haptic)
+        XCTAssertNil(NotchFeedback.plan(for: .drop, hapticsOn: true, strength: .subtle, soundsOn: true, pack: .soft, volume: 1, eventSoundOn: false).sound)
+    }
+
+    func testVolumeIsClampedAndEveryPackKnowsEveryEvent() {
+        XCTAssertEqual(NotchFeedback.plan(for: .copy, hapticsOn: false, strength: .off, soundsOn: true, pack: .glass, volume: 7).volume, 1)
+        XCTAssertEqual(NotchFeedback.plan(for: .copy, hapticsOn: false, strength: .off, soundsOn: true, pack: .glass, volume: -1).volume, 0)
+        for pack in SoundPack.allCases {
+            XCTAssertTrue(FeedbackEvent.allCases.contains { pack.sound(for: $0) != nil }, "\(pack) has at least one sound")
+        }
+    }
+
+    func testTheSameEventIsNotRepeatedInsideTheGap() {
+        let now = Date()
+        XCTAssertTrue(NotchFeedback.shouldFire(.drop, now: now, last: [:]))
+        XCTAssertFalse(NotchFeedback.shouldFire(.drop, now: now.addingTimeInterval(0.05), last: [.drop: now]))
+        XCTAssertTrue(NotchFeedback.shouldFire(.drop, now: now.addingTimeInterval(0.5), last: [.drop: now]))
+        XCTAssertTrue(NotchFeedback.shouldFire(.copy, now: now.addingTimeInterval(0.05), last: [.drop: now]), "other events are independent")
+    }
+
+    func testFluidIsBouncierAndSpeedScalesBothStyles() {
+        let standard = NotchMotion.spring(opening: true, style: .standard, speed: 1)
+        let fluid = NotchMotion.spring(opening: true, style: .fluid, speed: 1)
+        XCTAssertLessThan(fluid.damping, standard.damping)
+        let faster = NotchMotion.spring(opening: true, style: .standard, speed: 2)
+        XCTAssertEqual(faster.response, standard.response / 2, accuracy: 0.0001)
+        XCTAssertEqual(standard, Spring(response: 0.42, damping: 0.8), "standard keeps the original numbers")
+        XCTAssertEqual(NotchMotion.hoverScale(style: .fluid, reduceMotion: true), 1)
+    }
+
+    private typealias Spring = NotchMotion.Spring
+}

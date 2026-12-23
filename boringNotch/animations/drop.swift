@@ -16,20 +16,10 @@ enum StandardAnimations {
     static let interactive = Animation.interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
 
     /// Spring animation for opening the notch
-    static var open: Animation {
-        guard Defaults[.enableOpeningAnimation] else {
-            return Animation.linear(duration: 0)
-        }
-        return Animation.spring(response: 0.42 / Defaults[.animationSpeedMultiplier], dampingFraction: 0.8, blendDuration: 0)
-    }
+    static var open: Animation { NotchMotion.animation(opening: true) }
 
     /// Spring animation for closing the notch
-    static var close: Animation {
-        guard Defaults[.enableOpeningAnimation] else {
-            return Animation.linear(duration: 0)
-        }
-        return Animation.spring(response: 0.45 / Defaults[.animationSpeedMultiplier], dampingFraction: 1.0, blendDuration: 0)
-    }
+    static var close: Animation { NotchMotion.animation(opening: false) }
 
     /// Bouncy spring for playful animations
     @available(macOS 14.0, *)

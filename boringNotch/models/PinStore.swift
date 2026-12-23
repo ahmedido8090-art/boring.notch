@@ -100,7 +100,9 @@ enum PinStore {
     }
 
     @MainActor static func toggle(_ item: PinnedItem) {
-        Defaults[.pinnedItems] = toggled(item, in: Defaults[.pinnedItems])
+        let pins = Defaults[.pinnedItems]
+        if !isPinned(item.id, in: pins) { NotchFeedback.post(.pin) }
+        Defaults[.pinnedItems] = toggled(item, in: pins)
     }
 
     @MainActor static func isPinned(_ id: String) -> Bool { isPinned(id, in: Defaults[.pinnedItems]) }

@@ -5,6 +5,7 @@
 //  Created by Alexander on 2025-09-24.
 //
 
+import Defaults
 import SwiftUI
 
 struct ShelfItemView: View {
@@ -14,6 +15,7 @@ struct ShelfItemView: View {
     @StateObject private var viewModel: ShelfItemViewModel
     @State private var selectionState: ShelfItemSelectionState
     @State private var debouncedDropTarget = false
+    @State private var hovering = false
 
     private var isSelected: Bool { selectionState.isSelected }
 
@@ -86,6 +88,10 @@ struct ShelfItemView: View {
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.1), value: debouncedDropTarget)
         .animation(.easeInOut(duration: 0.1), value: isSelected)
+        .scaleEffect(hovering && FeatureFlag.fluidMotion.isEnabled
+            ? NotchMotion.hoverScale(style: Defaults[.motionStyle], reduceMotion: NotchAccessibility.reduceMotion) : 1)
+        .animation(NotchAccessibility.reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: hovering)
+        .onHover { hovering = $0 }
         .overlay {
             ShelfItemInteractionView(
                 item: item,

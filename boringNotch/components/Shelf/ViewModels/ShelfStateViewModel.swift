@@ -38,6 +38,7 @@ final class ShelfStateViewModel: ObservableObject {
 
     func add(_ newItems: [ShelfItem]) {
         guard !newItems.isEmpty else { return }
+        NotchFeedback.post(.drop)
         var merged = items
         // Deduplicate by identityKey while preserving order (existing first)
         var seen: Set<String> = Set(merged.map { $0.identityKey })

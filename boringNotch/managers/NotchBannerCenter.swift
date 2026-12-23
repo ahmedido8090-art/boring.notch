@@ -313,6 +313,11 @@ final class NotchBannerCenter: ObservableObject {
         promoteTask = nil
         shownAt = Date()
         active = banner
+        switch banner.content {
+        case .device: NotchFeedback.post(.deviceConnect)
+        case .notification: NotchFeedback.post(.notification)
+        case .custom: break
+        }
         if !isHeld {
             scheduleDismiss(after: remainingTime(for: banner, restart: true), for: banner.id)
         }

@@ -180,6 +180,7 @@ final class BoringViewModel: NSObject, ObservableObject {
 
         self.notchSize = openNotchSize
         self.notchState = .open
+        NotchFeedback.post(.open)
 
         // Force music information update when notch is opened
         MusicManager.shared.forceUpdate()
@@ -195,6 +196,7 @@ final class BoringViewModel: NSObject, ObservableObject {
         // The camera is on-demand: the notch closing always ends capture.
         // Intent clears too, so no recovery path can reopen it while closed.
         camera.stopSession()
+        if self.notchState == .open { NotchFeedback.post(.close) }
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed

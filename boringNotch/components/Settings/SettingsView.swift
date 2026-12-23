@@ -15,6 +15,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case notch
     case appearance
     case layout
+    case feel
     case features
     case accessibility
     case media
@@ -52,7 +53,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
         var tabs: [SettingsTab] {
             switch self {
-            case .essentials: [.overview, .general, .notch, .layout, .appearance, .features]
+            case .essentials: [.overview, .general, .notch, .layout, .feel, .appearance, .features]
             case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
             case .system: [.battery, .osd, .shortcuts, .accessibility, .about]
             }
@@ -66,6 +67,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .notch: "Notch"
         case .appearance: "Appearance"
         case .layout: "Layout"
+        case .feel: "Haptics, sound & motion"
         case .features: "Feature switches"
         case .accessibility: "Accessibility"
         case .media: "Media"
@@ -91,6 +93,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .notch: .custom("notch")
         case .appearance: .system("paintbrush")
         case .layout: .system("rectangle.3.group")
+        case .feel: .system("hand.tap")
         case .features: .system("switch.2")
         case .accessibility: .system("accessibility")
         case .media: .system("play.rectangle")
@@ -192,6 +195,8 @@ struct SettingsView: View {
                     AppearanceSettingsView()
                 case .layout:
                     LayoutSettingsView()
+                case .feel:
+                    FeelSettingsView()
                 case .features:
                     FeatureSwitchesView()
                 case .accessibility:

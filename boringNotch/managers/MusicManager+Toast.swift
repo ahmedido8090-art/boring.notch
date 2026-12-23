@@ -23,6 +23,7 @@ extension MusicManager {
             let key = "\(self.songTitle)|\(self.artistName)|\(self.bundleIdentifier ?? "")"
             guard key != self.lastToastKey else { return }
             self.lastToastKey = key
+            NotchFeedback.post(.trackChange)
             guard NotchControl.currentViewModel()?.notchState != .open else { return }
             let hasArt = !self.usingAppIconForArtwork && self.albumArt !== defaultImage
             let banner = CustomBanner(

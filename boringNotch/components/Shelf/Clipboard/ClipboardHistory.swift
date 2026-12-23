@@ -189,6 +189,7 @@ final class ClipboardHistory: ObservableObject {
         case .files(let urls): pb.writeObjects(urls as [NSURL])
         }
         lastChange = pb.changeCount   // our own write is not a new copy
+        NotchFeedback.post(.copy)
         flashID = entry.id
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(900))
