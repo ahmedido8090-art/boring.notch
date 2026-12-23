@@ -55,8 +55,9 @@ final class CardOSDController {
         hideTask?.cancel()
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        let size = CGSize(width: 260, height: 230)
-        let frame = CGRect(x: screen.frame.midX - size.width / 2, y: screen.frame.minY + screen.frame.height * 0.16, width: size.width, height: size.height)
+        // Much bigger than the card, so the glow fades out completely before the panel's edge.
+        let size = CardOSDView.panelSize
+        let frame = CGRect(x: screen.frame.midX - size.width / 2, y: screen.frame.minY + screen.frame.height * 0.16 - (size.height - 230) / 2, width: size.width, height: size.height)
         panel.setFrame(frame, display: false)
         if !panel.isVisible { model.visible = false; panel.orderFrontRegardless() }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { model.visible = true }
@@ -102,6 +103,8 @@ final class CardOSDModel: ObservableObject {
 }
 
 private struct CardOSDView: View {
+    static let panelSize = CGSize(width: 620, height: 500)
+
     @ObservedObject var model: CardOSDModel
     @ObservedObject private var music = MusicManager.shared
 
@@ -126,10 +129,17 @@ private struct CardOSDView: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(RadialGradient(colors: [tint.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: 130))
-                .frame(width: 260, height: 230)
-                .blur(radius: 18)
+            // A long, eased falloff that reaches exactly zero well inside the panel: no blur layer
+            // (which gets clipped at its bounds) and no visible edge.
+            Rectangle()
+                .fill(EllipticalGradient(
+                    stops: (0...12).map { i -> Gradient.Stop in
+                        let t = Double(i) / 12
+                        let fade = exp(-3.2 * t * t) * (1 - smoothstep(0.6, 1, t))
+                        return .init(color: tint.opacity(0.5 * fade), location: t)
+                    },
+                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
+                .frame(width: Self.panelSize.width, height: Self.panelSize.height)
             VStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 40, weight: .medium))
@@ -170,6 +180,11 @@ private struct CardOSDView: View {
         }
         .scaleEffect(model.visible ? 1 : 0.9)
         .opacity(model.visible ? 1 : 0)
-        .frame(width: 260, height: 230)
+        .frame(width: Self.panelSize.width, height: Self.panelSize.height)
+    }
+
+    private func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        let t = min(max((x - a) / (b - a), 0), 1)
+        return t * t * (3 - 2 * t)
     }
 }
