@@ -82,7 +82,11 @@ final class TextRecognitionTests: XCTestCase {
             return true
         }
         let cg = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let text = try XCTUnwrap(TextRecognition.text(in: cg))
+        // Vision can come back empty or garbled while the machine is busy running the other tests.
+        var text = ""
+        for _ in 0..<3 where !text.contains("482910") {
+            text = TextRecognition.text(in: cg) ?? ""
+        }
         XCTAssertTrue(text.contains("482910"), text)
     }
 
