@@ -4,13 +4,12 @@
 <dict>
 	<key>WKApplication</key>
 	<true/>
-	<key>WKRunsIndependentlyOfCompanionApp</key>
-	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Boring Notch finds your Mac on the local network to show what is playing and to control it.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_boringnotch._tcp</string>
-	</array>
+	<string>Boring Notch talks to your Mac on the local network to show what is playing and to control it.</string>
 </dict>
 </plist>

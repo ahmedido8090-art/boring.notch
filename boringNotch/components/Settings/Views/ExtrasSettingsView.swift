@@ -247,6 +247,11 @@ private struct WatchSection: View {
                     Button("New code") { bridge.newCode() }.buttonStyle(.borderless)
                 }
                 HStack {
+                    Text("Mac address")
+                    Spacer()
+                    Text(bridge.address).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
+                HStack {
                     Text("Status").foregroundStyle(.secondary)
                     Spacer()
                     Text(status).foregroundStyle(.secondary)
@@ -256,7 +261,7 @@ private struct WatchSection: View {
         } header: {
             Text("Apple Watch")
         } footer: {
-            HelpText("The Watch app is a separate target (BoringNotchWatch) that you build and install with Xcode. Entering a wrong code five times locks pairing for five minutes. A new code disconnects every watch.")
+            HelpText("The Watch app is a separate target (BoringNotchWatch) that you build and install from Xcode with your own signing team. Type the address and code into it once. The watch must be on the same Wi-Fi as this Mac. Five wrong codes lock pairing for five minutes, and a new code signs out every watch.")
         }
         .onChange(of: overrides) { _, _ in bridge.refresh() }
     }
@@ -264,6 +269,7 @@ private struct WatchSection: View {
     private var status: String {
         if let failure = bridge.failure { return failure }
         if !bridge.isRunning { return String(localized: "Starting…") }
-        return bridge.connectedWatches == 0 ? String(localized: "Waiting for a watch") : String(localized: "\(bridge.connectedWatches) connected")
+        guard let seen = bridge.lastSeen else { return String(localized: "Waiting for a watch") }
+        return String(localized: "Last contact \(seen.formatted(.relative(presentation: .named)))")
     }
 }

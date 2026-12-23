@@ -501,14 +501,15 @@ final class WellbeingAndToolsTests: XCTestCase {
         XCTAssertEqual(events, [.lookAway(seconds: 20)])
     }
 
-    func testShortIdleStillCountsButALongPauseIsAFreeBreak() {
-        var scheduler = EyeBreakScheduler(interval: 100, breakLength: 20, idleThreshold: 60)
+    func testReadingStillCountsAMinutePausesAndThreeMinutesIsAFreeBreak() {
+        var scheduler = EyeBreakScheduler(interval: 1000, breakLength: 20, idleThreshold: 60, freeBreakIdle: 180)
         _ = scheduler.tick(dt: 50, idle: 0)
-        XCTAssertEqual(scheduler.activeSeconds, 50)
-        _ = scheduler.tick(dt: 10, idle: 5)
-        XCTAssertEqual(scheduler.activeSeconds, 60, "a few seconds idle is still screen time")
-        _ = scheduler.tick(dt: 10, idle: 25)
-        XCTAssertEqual(scheduler.activeSeconds, 0, "25 s away already counts as the break")
+        _ = scheduler.tick(dt: 10, idle: 30)
+        XCTAssertEqual(scheduler.activeSeconds, 60, "30 s without input is still reading")
+        _ = scheduler.tick(dt: 10, idle: 90)
+        XCTAssertEqual(scheduler.activeSeconds, 60, "over a minute pauses the clock")
+        _ = scheduler.tick(dt: 10, idle: 200)
+        XCTAssertEqual(scheduler.activeSeconds, 0, "three minutes away is a break already taken")
     }
 
     func testBreakEndsAfterItsLengthAndThenTheCycleRestarts() {
@@ -559,31 +560,34 @@ final class WellbeingAndToolsTests: XCTestCase {
 // MARK: Phase 7 — Watch protocol
 
 final class WatchProtocolTests: XCTestCase {
-    func testMessagesRoundTripOnOneLineEach() throws {
-        let messages: [WatchProtocol.Message] = [
-            .hello(code: "123456"), .accepted, .rejected(reason: "no"),
-            .state(.init(title: "Song \"Q\"\nnewline", artist: "A", isPlaying: true, elapsed: 3.5, duration: 200)),
-            .command(.next),
-        ]
-        for message in messages {
-            let data = try XCTUnwrap(WatchProtocol.encode(message))
-            XCTAssertEqual(data.filter { $0 == 0x0A }.count, 1, "exactly one newline, at the end")
-            XCTAssertEqual(WatchProtocol.decode(data.dropLast()), message)
-        }
-        XCTAssertNil(WatchProtocol.decode(Data("not json".utf8)))
-        XCTAssertNil(WatchProtocol.decode(Data(#"{"command":{"_0":"eject"}}"#.utf8)), "unknown commands are not accepted")
+    private func raw(_ text: String) -> Data { Data(text.replacingOccurrences(of: "\n", with: "\r\n").utf8) }
+
+    func testParsesARequestAndItsCodeHeaderWhateverTheCase() {
+        let data = raw("POST /command/next HTTP/1.1\nHost: mac.local\nx-pairing-code:  123456 \n\n")
+        XCTAssertEqual(WatchProtocol.parse(data), .request(.init(method: "POST", path: "/command/next", code: "123456")))
+        XCTAssertEqual(WatchProtocol.parse(raw("GET /state HTTP/1.1\n\n")), .request(.init(method: "GET", path: "/state", code: nil)))
     }
 
-    func testLineBufferHandlesSplitAndJoinedChunks() {
-        var buffer = WatchProtocol.LineBuffer()
-        XCTAssertEqual(buffer.append(Data("ab".utf8)), [])
-        XCTAssertEqual(buffer.append(Data("c\nde".utf8)), [Data("abc".utf8)])
-        XCTAssertEqual(buffer.append(Data("f\n\ngh\n".utf8)), [Data("def".utf8), Data("gh".utf8)])
+    func testIncompleteAndBrokenRequests() {
+        XCTAssertEqual(WatchProtocol.parse(raw("GET /state HTTP/1.1\nHost: x")), .incomplete)
+        XCTAssertEqual(WatchProtocol.parse(raw("NONSENSE\n\n")), .invalid)
+        XCTAssertEqual(WatchProtocol.parse(Data(repeating: 65, count: WatchProtocol.maxRequestBytes + 1)), .invalid, "endless header")
     }
 
-    func testLineBufferRefusesAnEndlessLine() {
-        var buffer = WatchProtocol.LineBuffer()
-        XCTAssertNil(buffer.append(Data(repeating: 65, count: WatchProtocol.maxLineBytes + 1)))
+    func testOnlyKnownRoutesAreServed() {
+        func route(_ method: String, _ path: String) -> WatchProtocol.Route { WatchProtocol.route(.init(method: method, path: path, code: nil)) }
+        XCTAssertEqual(route("GET", "/state"), .state)
+        XCTAssertEqual(route("POST", "/command/togglePlay"), .command(.togglePlay))
+        XCTAssertEqual(route("GET", "/command/next"), .unknown, "commands must be POST")
+        XCTAssertEqual(route("POST", "/command/eject"), .unknown)
+        XCTAssertEqual(route("GET", "/etc/passwd"), .unknown)
+    }
+
+    func testResponsesCarryTheirLength() throws {
+        let body = try JSONEncoder().encode(WatchProtocol.NowPlaying(title: "T", artist: "A", isPlaying: true, elapsed: 1, duration: 2))
+        let text = String(decoding: WatchProtocol.response(status: 200, body: body), as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix("HTTP/1.1 200 OK\r\n") && text.contains("Content-Length: \(body.count)\r\n"), text)
+        XCTAssertTrue(String(decoding: WatchProtocol.response(status: 429), as: UTF8.self).hasPrefix("HTTP/1.1 429"))
     }
 
     func testWrongCodesLockPairingForAWhileThenItRecovers() {

@@ -10,9 +10,12 @@
 import Foundation
 
 enum WatchProtocol {
-    static let serviceType = "_boringnotch._tcp"
-    /// Longest line either side will buffer; anything bigger is a broken or hostile peer.
-    static let maxLineBytes = 16 * 1024
+    /// The Mac listens here. Plain HTTP on the local network: a watch can't rely on Bonjour or raw sockets,
+    /// but URLSession works, so the Watch app asks for the Mac's address once.
+    static let port: UInt16 = 48765
+    static let codeHeader = "X-Pairing-Code"
+    /// Most a request may be before it is refused.
+    static let maxRequestBytes = 8 * 1024
 
     struct NowPlaying: Codable, Equatable {
         var title: String
@@ -28,39 +31,59 @@ enum WatchProtocol {
         case togglePlay, next, previous
     }
 
-    enum Message: Codable, Equatable {
-        case hello(code: String)
-        case accepted
-        case rejected(reason: String)
-        case state(NowPlaying)
+    struct Request: Equatable {
+        var method: String
+        var path: String
+        var code: String?
+    }
+
+    enum ParseResult: Equatable {
+        case incomplete
+        case invalid
+        case request(Request)
+    }
+
+    enum Route: Equatable {
+        case state
         case command(Command)
+        case unknown
     }
 
-    static func encode(_ message: Message) -> Data? {
-        guard var data = try? JSONEncoder().encode(message) else { return nil }
-        data.append(0x0A)
-        return data
-    }
-
-    static func decode(_ line: Data) -> Message? {
-        try? JSONDecoder().decode(Message.self, from: line)
-    }
-
-    /// Cuts a byte stream into lines. Returns nil from `append` when the peer sends too much without a newline.
-    struct LineBuffer {
-        private var pending = Data()
-
-        mutating func append(_ data: Data) -> [Data]? {
-            pending.append(data)
-            var lines: [Data] = []
-            while let newline = pending.firstIndex(of: 0x0A) {
-                let line = pending[pending.startIndex..<newline]
-                if line.count > WatchProtocol.maxLineBytes { return nil }
-                if !line.isEmpty { lines.append(Data(line)) }
-                pending = Data(pending[pending.index(after: newline)...])
-            }
-            return pending.count > WatchProtocol.maxLineBytes ? nil : lines
+    /// Reads the head of an HTTP request. Bodies are never read: every route is a GET, or a POST with nothing in it.
+    static func parse(_ data: Data) -> ParseResult {
+        let terminator = Data("\r\n\r\n".utf8)
+        guard let end = data.range(of: terminator) else {
+            return data.count > maxRequestBytes ? .invalid : .incomplete
         }
+        guard end.lowerBound <= maxRequestBytes, let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return .invalid }
+        let lines = head.components(separatedBy: "\r\n")
+        let parts = lines[0].split(separator: " ")
+        guard parts.count == 3, parts[2].hasPrefix("HTTP/") else { return .invalid }
+        var code: String?
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            if line[..<colon].lowercased() == codeHeader.lowercased() {
+                code = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return .request(Request(method: String(parts[0]), path: String(parts[1]), code: code))
+    }
+
+    static func route(_ request: Request) -> Route {
+        let path = request.path.split(separator: "?").first.map(String.init) ?? request.path
+        if request.method == "GET", path == "/state" { return .state }
+        if request.method == "POST", path.hasPrefix("/command/"), let command = Command(rawValue: String(path.dropFirst("/command/".count))) {
+            return .command(command)
+        }
+        return .unknown
+    }
+
+    static func response(status: Int, body: Data = Data()) -> Data {
+        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][status] ?? "Error"
+        var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
+        if !body.isEmpty { head += "Content-Type: application/json\r\n" }
+        head += "\r\n"
+        return Data(head.utf8) + body
     }
 }
 

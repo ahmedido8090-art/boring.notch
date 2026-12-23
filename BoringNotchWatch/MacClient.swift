@@ -2,123 +2,96 @@
 //  MacClient.swift
 //  BoringNotchWatch
 //
-//  Finds the Mac on the local network, sends the pairing code, then relays now-playing
-//  and commands. Reconnects by itself when the Mac goes away.
+//  Talks to the Mac over plain HTTP with URLSession (the only networking a watch allows
+//  without an audio session). The Mac's address and the pairing code are typed once.
 //
 
 import Foundation
-import Network
 import SwiftUI
 
 @MainActor
 final class MacClient: ObservableObject {
     enum Phase: Equatable {
-        case searching
-        case needsCode(String?)
+        case needsSetup(String?)
         case connected
+        case offline(String)
     }
 
-    @Published private(set) var phase: Phase = .searching
+    @Published private(set) var phase: Phase = .needsSetup(nil)
     @Published private(set) var nowPlaying = WatchProtocol.NowPlaying.idle
+    @AppStorage("macAddress") var address = ""
     @AppStorage("pairingCode") var code = ""
 
-    private var browser: NWBrowser?
-    private var connection: NWConnection?
-    private var buffer = WatchProtocol.LineBuffer()
-    private var retry: Task<Void, Never>?
+    private var polling: Task<Void, Never>?
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 4
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
 
     func start() {
-        guard browser == nil else { return }
-        let browser = NWBrowser(for: .bonjour(type: WatchProtocol.serviceType, domain: nil), using: .tcp)
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
-            Task { @MainActor in
-                guard let self, self.connection == nil, let first = results.first else { return }
-                self.connect(to: first.endpoint)
+        guard polling == nil, !address.isEmpty, !code.isEmpty else { return }
+        polling = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(2))
             }
         }
-        browser.start(queue: .main)
-        self.browser = browser
     }
 
-    /// Use a newly typed code.
-    func submit(_ newCode: String) {
+    func connect(address newAddress: String, code newCode: String) {
+        polling?.cancel()
+        polling = nil
+        address = newAddress.trimmingCharacters(in: .whitespaces)
         code = newCode.filter(\.isNumber)
-        guard let connection else { return restart() }
-        send(.hello(code: code), on: connection)
+        phase = .needsSetup(nil)
+        start()
+    }
+
+    func forget() {
+        polling?.cancel()
+        polling = nil
+        code = ""
+        nowPlaying = .idle
+        phase = .needsSetup(nil)
     }
 
     func send(_ command: WatchProtocol.Command) {
-        guard phase == .connected, let connection else { return }
-        send(.command(command), on: connection)
-    }
-
-    private func connect(to endpoint: NWEndpoint) {
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        self.connection = connection
-        buffer = WatchProtocol.LineBuffer()
-        connection.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor in
-                guard let self, self.connection === connection else { return }
-                switch state {
-                case .ready:
-                    if self.code.isEmpty { self.phase = .needsCode(nil) } else { self.send(.hello(code: self.code), on: connection) }
-                    self.receive(on: connection)
-                case .failed, .cancelled:
-                    self.lost()
-                default: break
-                }
-            }
-        }
-        connection.start(queue: .main)
-    }
-
-    private func receive(on connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, complete, error in
-            Task { @MainActor in
-                guard let self, self.connection === connection else { return }
-                if let data, let lines = self.buffer.append(data) {
-                    for line in lines { self.handle(WatchProtocol.decode(line)) }
-                } else if data != nil {
-                    return self.lost()
-                }
-                if complete || error != nil { return self.lost() }
-                self.receive(on: connection)
-            }
+        Task {
+            _ = await request("/command/\(command.rawValue)", method: "POST")
+            await refresh()
         }
     }
 
-    private func handle(_ message: WatchProtocol.Message?) {
-        switch message {
-        case .accepted?: phase = .connected
-        case .rejected(let reason)?: phase = .needsCode(reason)
-        case .state(let state)?: nowPlaying = state
-        default: break
+    private func refresh() async {
+        guard let (data, status) = await request("/state", method: "GET") else {
+            phase = .offline(String(localized: "Can't reach your Mac. Same Wi-Fi? Is Apple Watch on in Boring Notch?"))
+            return
+        }
+        switch status {
+        case 200:
+            if let state = try? JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: data) { nowPlaying = state }
+            phase = .connected
+        case 401: stopWith(String(localized: "Wrong code"))
+        case 429: stopWith(String(localized: "Too many tries. Wait a few minutes."))
+        default: phase = .offline(String(localized: "Unexpected answer from the Mac"))
         }
     }
 
-    private func send(_ message: WatchProtocol.Message, on connection: NWConnection) {
-        guard let data = WatchProtocol.encode(message) else { return }
-        connection.send(content: data, completion: .contentProcessed { _ in })
+    private func stopWith(_ message: String) {
+        polling?.cancel()
+        polling = nil
+        phase = .needsSetup(message)
     }
 
-    private func lost() {
-        connection?.cancel()
-        connection = nil
-        if phase == .connected { phase = .searching }
-        nowPlaying = .idle
-        retry?.cancel()
-        retry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            self?.restart()
-        }
-    }
-
-    private func restart() {
-        connection?.cancel()
-        connection = nil
-        browser?.cancel()
-        browser = nil
-        if case .needsCode = phase {} else { phase = .searching }
-        start()
+    private func request(_ path: String, method: String) async -> (Data, Int)? {
+        let host = address.contains(":") ? address : "\(address):\(WatchProtocol.port)"
+        guard let url = URL(string: "http://\(host)\(path)") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue(code, forHTTPHeaderField: WatchProtocol.codeHeader)
+        guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else { return nil }
+        return (data, http.statusCode)
     }
 }

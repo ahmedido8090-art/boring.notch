@@ -134,7 +134,9 @@ Most of these are switches under **Settings → Features**: a short recommended 
 
 ### Apple Watch app
 
-The Watch app is the `BoringNotchWatch` target. Turn on **Settings → Extras → Apple Watch** on the Mac, then build and run the target on your watch from Xcode (it is not signed for distribution) and enter the pairing code shown in Settings. The Mac and the watch must be on the same network. The Mac only shares what is playing with a watch that has sent the code, and five wrong codes lock pairing for five minutes.
+The Watch app is the `BoringNotchWatch` target. Turn on **Settings → Extras → Apple Watch** on the Mac, which shows the Mac's address and a pairing code. In Xcode, pick your own signing team for the `BoringNotchWatch` target and run it on your watch, then type the address and code into it once. The watch must be on the same Wi-Fi as the Mac. It shows what is playing and has play/pause, next and previous.
+
+It talks to the Mac over plain HTTP on the local network, because watchOS does not allow Bonjour or raw sockets for this kind of app. The Mac answers only requests that carry the pairing code, and five wrong codes lock pairing for five minutes. Only what's playing and those three controls are exposed.
 
 ## 📋 Roadmap
 - [x] Playback live activity 🎧

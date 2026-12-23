@@ -10,6 +10,8 @@
 	<string>boring.notch analyzes audio from your music app to draw a real-time waveform in the notch. Audio is processed locally and never leaves your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Boring Notch can hide private content in the notch when a Bluetooth device you carry, such as your AirPods, moves away from the Mac. This is optional and off by default.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Boring Notch lets your Apple Watch show and control what is playing on this Mac, over your local network. This is optional and off by default.</string>
 	<key>SUBundleName</key>
 	<string>Boring Notch</string>
 	<key>SUEnableAutomaticChecks</key>

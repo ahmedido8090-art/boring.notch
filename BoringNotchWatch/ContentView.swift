@@ -7,27 +7,29 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var client: MacClient
+    @State private var address = ""
     @State private var typed = ""
 
     var body: some View {
         switch client.phase {
-        case .searching:
-            VStack(spacing: 8) {
-                ProgressView()
-                Text("Looking for your Mac…").font(.footnote).multilineTextAlignment(.center)
-                Text("Turn on Apple Watch in Boring Notch → Extras.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-        case .needsCode(let problem):
+        case .needsSetup(let problem):
             ScrollView {
                 VStack(spacing: 8) {
-                    Text("Pairing code").font(.headline)
-                    Text("Shown on your Mac in Settings → Extras → Apple Watch.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    TextField("6 digits", text: $typed)
-                        .multilineTextAlignment(.center)
+                    Text("Connect to your Mac").font(.headline)
+                    Text("On the Mac: Settings → Extras → Apple Watch.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    TextField("Mac address", text: $address)
+                    TextField("6-digit code", text: $typed)
                     if let problem { Text(problem).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
-                    Button("Pair") { client.submit(typed) }
-                        .disabled(typed.filter(\.isNumber).count != 6)
+                    Button("Connect") { client.connect(address: address, code: typed) }
+                        .disabled(address.isEmpty || typed.filter(\.isNumber).count != 6)
                 }
+            }
+            .onAppear { address = client.address }
+        case .offline(let message):
+            VStack(spacing: 8) {
+                ProgressView()
+                Text(message).font(.caption2).multilineTextAlignment(.center)
+                Button("Set up again") { client.forget() }
             }
         case .connected:
             NowPlayingView()

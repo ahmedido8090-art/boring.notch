@@ -18,8 +18,10 @@ struct EyeBreakScheduler {
 
     var interval: TimeInterval = 20 * 60
     var breakLength: TimeInterval = 20
-    /// Idle longer than this stops the clock (you are not looking at the screen).
+    /// Idle longer than this pauses the clock (reading or watching still counts, so only a real pause stops it).
     var idleThreshold: TimeInterval = 60
+    /// Idle this long counts as a break you already took.
+    var freeBreakIdle: TimeInterval = 180
     var postureInterval: TimeInterval? = nil
 
     private(set) var activeSeconds: TimeInterval = 0
@@ -39,7 +41,7 @@ struct EyeBreakScheduler {
             }
             return events
         }
-        if idle >= breakLength {
+        if idle >= freeBreakIdle {
             // You already looked away for long enough: a free break.
             activeSeconds = 0
             postureSeconds = 0
