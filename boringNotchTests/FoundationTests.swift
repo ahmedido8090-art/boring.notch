@@ -555,3 +555,52 @@ final class WellbeingAndToolsTests: XCTestCase {
         XCTAssertEqual(SearchCommand.sendCommand(for: "send lunch at 1", flags: { _ in true })?.kind, .sendToPhone("lunch at 1"))
     }
 }
+
+// MARK: Phase 7 — Watch protocol
+
+final class WatchProtocolTests: XCTestCase {
+    func testMessagesRoundTripOnOneLineEach() throws {
+        let messages: [WatchProtocol.Message] = [
+            .hello(code: "123456"), .accepted, .rejected(reason: "no"),
+            .state(.init(title: "Song \"Q\"\nnewline", artist: "A", isPlaying: true, elapsed: 3.5, duration: 200)),
+            .command(.next),
+        ]
+        for message in messages {
+            let data = try XCTUnwrap(WatchProtocol.encode(message))
+            XCTAssertEqual(data.filter { $0 == 0x0A }.count, 1, "exactly one newline, at the end")
+            XCTAssertEqual(WatchProtocol.decode(data.dropLast()), message)
+        }
+        XCTAssertNil(WatchProtocol.decode(Data("not json".utf8)))
+        XCTAssertNil(WatchProtocol.decode(Data(#"{"command":{"_0":"eject"}}"#.utf8)), "unknown commands are not accepted")
+    }
+
+    func testLineBufferHandlesSplitAndJoinedChunks() {
+        var buffer = WatchProtocol.LineBuffer()
+        XCTAssertEqual(buffer.append(Data("ab".utf8)), [])
+        XCTAssertEqual(buffer.append(Data("c\nde".utf8)), [Data("abc".utf8)])
+        XCTAssertEqual(buffer.append(Data("f\n\ngh\n".utf8)), [Data("def".utf8), Data("gh".utf8)])
+    }
+
+    func testLineBufferRefusesAnEndlessLine() {
+        var buffer = WatchProtocol.LineBuffer()
+        XCTAssertNil(buffer.append(Data(repeating: 65, count: WatchProtocol.maxLineBytes + 1)))
+    }
+
+    func testWrongCodesLockPairingForAWhileThenItRecovers() {
+        var gate = PairingGate(code: "123456", maxFailures: 3, lockout: 60)
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertEqual(gate.check("000000", now: start), .wrong)
+        XCTAssertEqual(gate.check("111111", now: start), .wrong)
+        guard case .lockedOut = gate.check("222222", now: start) else { return XCTFail("third miss should lock") }
+        guard case .lockedOut = gate.check("123456", now: start.addingTimeInterval(30)) else { return XCTFail("even the right code waits out the lock") }
+        XCTAssertEqual(gate.check("123456", now: start.addingTimeInterval(61)), .accepted)
+        XCTAssertEqual(gate.failures, 0)
+    }
+
+    func testCodesAreSixDigitsAndComparedWholly() {
+        for _ in 0..<50 { XCTAssertEqual(PairingGate.makeCode().count, 6) }
+        XCTAssertTrue(PairingGate.sameText("123456", "123456"))
+        XCTAssertFalse(PairingGate.sameText("123456", "12345"))
+        XCTAssertFalse(PairingGate.sameText("123456", "123457"))
+    }
+}

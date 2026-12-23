@@ -16,6 +16,7 @@ struct ExtrasSettingsView: View {
             EyeBreakSection()
             QRSection()
             MessageSection()
+            WatchSection()
             NightModeSection()
             ProximitySection()
             PowerSection()
@@ -225,5 +226,44 @@ private struct MessageSection: View {
         } footer: {
             HelpText("Messages are sent by the Boring Notch helper, so macOS asks once whether it may control Messages. Nothing leaves your Mac except the iMessage itself.")
         }
+    }
+}
+
+private struct WatchSection: View {
+    @Default(.featureFlagOverrides) private var overrides
+    @Default(.watchPairingCode) private var code
+    @ObservedObject private var bridge = WatchBridge.shared
+
+    private var enabled: Bool { FeatureFlag.watchBridge.isEnabled(overrides: overrides) }
+
+    var body: some View {
+        Section {
+            flagToggle(.watchBridge, info: "Shows what is playing on your Apple Watch and lets it play, pause and skip. The Mac shares this only on your local network, and only with a watch that sends the pairing code below.")
+            if enabled {
+                HStack {
+                    Text("Pairing code")
+                    Spacer()
+                    Text(code).font(.system(.title3, design: .monospaced)).textSelection(.enabled)
+                    Button("New code") { bridge.newCode() }.buttonStyle(.borderless)
+                }
+                HStack {
+                    Text("Status").foregroundStyle(.secondary)
+                    Spacer()
+                    Text(status).foregroundStyle(.secondary)
+                }
+                .font(.caption)
+            }
+        } header: {
+            Text("Apple Watch")
+        } footer: {
+            HelpText("The Watch app is a separate target (BoringNotchWatch) that you build and install with Xcode. Entering a wrong code five times locks pairing for five minutes. A new code disconnects every watch.")
+        }
+        .onChange(of: overrides) { _, _ in bridge.refresh() }
+    }
+
+    private var status: String {
+        if let failure = bridge.failure { return failure }
+        if !bridge.isRunning { return String(localized: "Starting…") }
+        return bridge.connectedWatches == 0 ? String(localized: "Waiting for a watch") : String(localized: "\(bridge.connectedWatches) connected")
     }
 }
