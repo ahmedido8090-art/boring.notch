@@ -299,8 +299,8 @@ final class DownloadWatcher: ObservableObject {
         }
         let dir = Self.realHome.appendingPathComponent("Downloads", isDirectory: true)
         let entries = (try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles])) ?? []
+            at: dir, includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles])) ?? []   // sizes are read below, only for files still downloading
         var seen = Set<String>()
         for url in entries {
             let ext = url.pathExtension.lowercased()
