@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import Combine
 import Defaults
 import KeyboardShortcuts
 import Sparkle
@@ -210,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowManager.screenUnlocked()
     }
 
+    private var settingsObservers = Set<AnyCancellable>()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         LifecycleLog.start()
         SettingsWindowController.shared.setCamera(camera)
@@ -217,6 +220,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DeviceConnectionMonitor.shared.start()
         DeviceVolumeMemory.shared.start()
         PerformanceGovernor.shared.start()
+        NightModeClock.shared.start()
+        ProximityGuard.shared.start()
+        // Re-evaluate night mode and proximity when settings change (debounced, and cheap when nothing relevant moved).
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { _ in
+                Task { @MainActor in
+                    ProximityGuard.shared.refresh()
+                    NightModeClock.shared.refresh()
+                }
+            }
+            .store(in: &settingsObservers)
         EdgeGlowController.shared.start()
         CardOSDController.shared.start()
         #if DEBUG

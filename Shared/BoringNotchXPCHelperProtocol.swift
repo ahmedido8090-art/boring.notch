@@ -81,6 +81,10 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     /// "left", "right", "case" or "main". Empty when the device reports none;
     /// nil when it isn't connected or the lookup failed.
     func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void)
+    /// Turns Low Power Mode on or off (macOS asks for an administrator). Reply: (done, AppleScript error number or 0, message).
+    func setLowPowerMode(_ enabled: Bool, prompt: String, with reply: @escaping (Bool, Int, String?) -> Void)
+    /// Sends an iMessage through the Messages app. Reply: (sent, error message).
+    func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void)
 }
 
 @objc protocol BoringNotchXPCHelperDelegate {

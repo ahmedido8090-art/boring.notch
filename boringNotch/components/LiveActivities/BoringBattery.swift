@@ -208,6 +208,10 @@ struct BatteryMenuView: View {
 
             Divider().background(Color.white)
 
+            if FeatureFlag.lowPowerToggle.isEnabled {
+                LowPowerToggleButton(isOn: isInLowPowerMode)
+            }
+
             Button(action: openBatteryPreferences) {
                 Label("Battery Settings", systemImage: "gearshape")
                     .fontWeight(.regular)
@@ -344,4 +348,39 @@ struct BoringBatteryView: View {
         maxAdapterWatts: 140,
         isForNotification: false
     ).frame(width: 200, height: 200)
+}
+
+
+/// Turn Low Power Mode on or off from the battery menu. macOS asks for an administrator each time.
+private struct LowPowerToggleButton: View {
+    let isOn: Bool
+    @State private var working = false
+    @State private var message: String?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button {
+                working = true
+                message = nil
+                Task {
+                    let outcome = await LowPowerModeControl.set(enabled: !isOn)
+                    working = false
+                    switch outcome {
+                    case .changed, .cancelled: break
+                    case .failed(let reason): message = reason
+                    }
+                }
+            } label: {
+                Label(isOn ? "Turn Low Power Mode off" : "Turn Low Power Mode on", systemImage: isOn ? "bolt.slash" : "bolt.badge.clock")
+                    .fontWeight(.regular)
+            }
+            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .padding(.vertical, 8)
+            .disabled(working)
+            if let message {
+                Text(message).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
+            }
+        }
+    }
 }

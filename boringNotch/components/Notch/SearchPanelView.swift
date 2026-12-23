@@ -190,7 +190,7 @@ struct SearchPanelView: View {
     var body: some View {
         VStack(spacing: 6) {
             searchField
-            results
+            results.privacyShielded()
         }
         .quickLookPresenter(using: quickLook)
         .padding(.horizontal, 8)

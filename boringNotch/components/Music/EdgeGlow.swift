@@ -110,9 +110,15 @@ final class EdgeGlowController {
         panel.ignoresMouseEvents = true
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: EdgeGlowView())
+        panel.contentView = NSHostingView(rootView: EdgeGlowRoot())
         return panel
     }
+}
+
+/// The glow, softened at night.
+private struct EdgeGlowRoot: View {
+    @ObservedObject private var night = NightModeClock.shared
+    var body: some View { EdgeGlowView().opacity(night.factor) }
 }
 
 private struct EdgeGlowView: View {

@@ -33,6 +33,7 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerAppStyles) var appStyles
     @Default(.notchVisualizerIdleMotion) var idleMotion
     @ObservedObject private var performance = PerformanceGovernor.shared
+    @ObservedObject private var night = NightModeClock.shared
     @Default(.notchVisualizerSensitivity) var sensitivity
     @Default(.notchVisualizerMirrored) var mirrored
     @Default(.notchVisualizerPeakCaps) var peakCaps
@@ -224,7 +225,7 @@ struct NotchBarsVisualizer: View {
         }
 
         // Fades out as the device volume goes down, so volume changes are visible at a glance.
-        context.opacity = 0.45 + 0.55 * Double(frame.gain)
+        context.opacity = (0.45 + 0.55 * Double(frame.gain)) * night.factor
         // Low frequencies take the primary album colour, high ones the secondary.
         let gradient: Gradient
         if let barColors, barColors.count > 1 {

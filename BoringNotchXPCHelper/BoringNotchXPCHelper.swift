@@ -346,6 +346,28 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    @objc func setLowPowerMode(_ enabled: Bool, prompt: String, with reply: @escaping (Bool, Int, String?) -> Void) {
+        Self.runAppleScript(HelperScripts.lowPowerMode(enable: enabled, prompt: prompt)) { ok, number, message in reply(ok, number, message) }
+    }
+
+    @objc func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void) {
+        guard HelperScripts.isValidRecipient(recipient), !text.isEmpty, text.count <= 4000 else { return reply(false, "Invalid message or recipient") }
+        Self.runAppleScript(HelperScripts.sendMessage(text, to: recipient)) { ok, _, message in reply(ok, message) }
+    }
+
+    /// NSAppleScript wants the main thread.
+    private static func runAppleScript(_ source: String, completion: @escaping (Bool, Int, String?) -> Void) {
+        DispatchQueue.main.async {
+            var error: NSDictionary?
+            _ = NSAppleScript(source: source)?.executeAndReturnError(&error)
+            if let error {
+                completion(false, (error[NSAppleScript.errorNumber] as? Int) ?? 1, error[NSAppleScript.errorMessage] as? String)
+            } else {
+                completion(true, 0, nil)
+            }
+        }
+    }
+
     @objc func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void) {
         DispatchQueue.global(qos: .utility).async {
             reply(Self.readBluetoothBattery(deviceNamed: name))

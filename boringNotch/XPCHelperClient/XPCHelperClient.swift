@@ -458,6 +458,31 @@ extension XPCHelperClient {
         }
     }
 
+    nonisolated func setLowPowerMode(enabled: Bool, prompt: String) async -> LowPowerModeControl.Outcome {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let result: (Bool, Int, String?) = try await service.withContinuation { service, continuation in
+                service.setLowPowerMode(enabled, prompt: prompt) { continuation.resume(returning: ($0, $1, $2)) }
+            }
+            if result.0 { return .changed }
+            return result.1 == -128 ? .cancelled : .failed(result.2 ?? "Couldn't change Low Power Mode")
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    nonisolated func sendMessage(_ text: String, to recipient: String) async -> (sent: Bool, error: String?) {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let result: (Bool, String?) = try await service.withContinuation { service, continuation in
+                service.sendMessage(text, to: recipient) { continuation.resume(returning: ($0, $1)) }
+            }
+            return (result.0, result.1)
+        } catch {
+            return (false, error.localizedDescription)
+        }
+    }
+
     /// nil = not connected / lookup failed; empty = connected, no battery info.
     nonisolated func bluetoothBattery(forDeviceNamed name: String) async -> [String: Int]? {
         do {

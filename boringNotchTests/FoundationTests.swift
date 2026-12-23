@@ -421,3 +421,69 @@ final class ClipActionAndImageToolTests: XCTestCase {
         XCTAssertLessThan(shrunk, big)
     }
 }
+
+// MARK: Phase 6 — night mode, proximity, helper scripts
+
+final class SystemExtrasTests: XCTestCase {
+    func testNightScheduleCrossesMidnightAndRampsSmoothly() {
+        func a(_ minute: Double) -> Double {
+            NightMode.amount(setting: .schedule, minuteOfDay: minute, startMinute: 21 * 60, endMinute: 7 * 60, darkAppearance: false)
+        }
+        XCTAssertEqual(a(12 * 60), 0, "midday is day")
+        XCTAssertEqual(a(23 * 60), 1, "late evening is full night")
+        XCTAssertEqual(a(3 * 60), 1, "the window crosses midnight")
+        XCTAssertEqual(a(21 * 60), 0, accuracy: 0.001, "it starts from nothing")
+        let halfway = a(21 * 60 + 15)
+        XCTAssertTrue(halfway > 0.2 && halfway < 0.8, "partway up the ramp: \(halfway)")
+        XCTAssertGreaterThan(a(21 * 60 + 20), a(21 * 60 + 10), "and rising")
+        XCTAssertLessThan(a(6 * 60 + 55), 1, "easing out before the end")
+        XCTAssertEqual(a(7 * 60 + 5), 0, "morning is day again")
+    }
+
+    func testNightOtherModes() {
+        XCTAssertEqual(NightMode.amount(setting: .off, minuteOfDay: 0, startMinute: 0, endMinute: 100, darkAppearance: true), 0)
+        XCTAssertEqual(NightMode.amount(setting: .darkAppearance, minuteOfDay: 720, startMinute: 0, endMinute: 100, darkAppearance: true), 1)
+        XCTAssertEqual(NightMode.amount(setting: .darkAppearance, minuteOfDay: 720, startMinute: 0, endMinute: 100, darkAppearance: false), 0)
+        XCTAssertEqual(NightMode.amount(setting: .schedule, minuteOfDay: 0, startMinute: 100, endMinute: 100, darkAppearance: false), 0, "an empty window is never night")
+        XCTAssertEqual(NightMode.factor(amount: 0, dimTo: 0.5), 1)
+        XCTAssertEqual(NightMode.factor(amount: 1, dimTo: 0.5), 0.5)
+        XCTAssertEqual(NightMode.factor(amount: 1, dimTo: 0), 0.1, accuracy: 0.0001, "never fully dark")
+    }
+
+    func testProximityNeedsTimeBeforeChangingState() {
+        var tracker = ProximityTracker()
+        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 0), .present)
+        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 1), .present, "a blip is ignored")
+        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 15), .present)
+        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 22), .away)
+        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 23), .away, "coming back also takes a moment")
+        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 27), .present)
+    }
+
+    func testWeakSignalCountsAsAwayAndTheMiddleKeepsTheState() {
+        var tracker = ProximityTracker()
+        _ = tracker.update(connected: true, rssi: -85, now: 0)
+        XCTAssertEqual(tracker.update(connected: true, rssi: -85, now: 25), .away)
+        // Between the two limits nothing changes.
+        XCTAssertEqual(tracker.update(connected: true, rssi: -76, now: 60), .away)
+        var present = ProximityTracker()
+        XCTAssertEqual(present.update(connected: true, rssi: -76, now: 0), .present)
+        XCTAssertEqual(present.update(connected: true, rssi: -76, now: 100), .present)
+        XCTAssertEqual(present.update(connected: true, rssi: nil, now: 200), .present, "no reading while connected is not away")
+    }
+
+    func testAppleScriptTextCannotBreakOutOfItsQuotes() {
+        XCTAssertEqual(HelperScripts.quote("hi"), "\"hi\"")
+        XCTAssertEqual(HelperScripts.quote("say \"x\" \\ done"), "\"say \\\"x\\\" \\\\ done\"")
+        XCTAssertEqual(HelperScripts.quote("line1\nline2"), "\"line1\\nline2\"")
+        let script = HelperScripts.sendMessage("\" & (do shell script \"rm -rf ~\") & \"", to: "a@b.co")
+        XCTAssertFalse(script.contains("& (do shell script \"rm"), "the injected quote is escaped: \(script)")
+        XCTAssertTrue(HelperScripts.lowPowerMode(enable: true, prompt: "p").contains("lowpowermode 1"))
+        XCTAssertTrue(HelperScripts.lowPowerMode(enable: false, prompt: "p").contains("lowpowermode 0"))
+    }
+
+    func testRecipientValidation() {
+        for good in ["+1 415 555 0132", "415-555-0132", "me@icloud.com"] { XCTAssertTrue(HelperScripts.isValidRecipient(good), good) }
+        for bad in ["", "12", "me@", "hello world", "1; do shell script", "+++"] { XCTAssertFalse(HelperScripts.isValidRecipient(bad), bad) }
+    }
+}
