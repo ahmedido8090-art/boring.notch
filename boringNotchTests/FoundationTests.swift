@@ -306,3 +306,43 @@ final class VisualizerStyleTests: XCTestCase {
         XCTAssertEqual(Set((0..<pool.count).map { pool[$0 % pool.count] }), Set(pool))
     }
 }
+
+// MARK: Phase 4 — media awareness and lyrics list
+
+final class MediaAwarenessTests: XCTestCase {
+    func testClassification() {
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "com.apple.Music", duration: 200), .music)
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "com.apple.Music", duration: 3000), .podcast, "a long file in Music is not a song")
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "com.spotify.client", duration: 90 * 60), .podcast)
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "com.apple.Safari", duration: 120), .video)
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "org.videolan.vlc", duration: 0), .video)
+        XCTAssertEqual(MediaAwareness.classify(bundleID: "com.apple.podcasts", duration: 600), .podcast)
+        XCTAssertEqual(MediaAwareness.classify(bundleID: nil, duration: 9999), .music)
+    }
+
+    func testPreviousAndNextBecomeSkipsOnlyForVideoAndPodcasts() {
+        let slots: [MusicControlButton] = [.shuffle, .previous, .playPause, .next, .mediaOutput]
+        XCTAssertEqual(MediaAwareness.slots(slots, kind: .music), slots)
+        XCTAssertEqual(MediaAwareness.slots(slots, kind: .video), [.shuffle, .goBackward, .playPause, .goForward, .mediaOutput])
+    }
+
+    func testFinishTimeAndSummary() {
+        let now = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(MediaAwareness.finishTime(elapsed: 600, duration: 1200, rate: 2, now: now), now.addingTimeInterval(300), "double speed halves the wait")
+        XCTAssertNil(MediaAwareness.finishTime(elapsed: 1200, duration: 1200, rate: 1, now: now))
+        XCTAssertNil(MediaAwareness.finishTime(elapsed: 0, duration: 0, rate: 1, now: now))
+        XCTAssertEqual(MediaAwareness.clock(3790), "1:03:10")
+        XCTAssertEqual(MediaAwareness.clock(245), "4:05")
+        XCTAssertEqual(MediaAwareness.summary(kind: .music, elapsed: 0, duration: 3000, rate: 1, now: now), "")
+        let text = MediaAwareness.summary(kind: .podcast, elapsed: 0, duration: 3600, rate: 1.5, now: now, formatter: { _ in "9:42 PM" })
+        XCTAssertTrue(text.contains("9:42 PM") && text.contains("1.5×"), text)
+    }
+
+    func testLibraryParsingSkipsBadLinesAndDeduplicates() {
+        let us = "\u{1F}"
+        let tracks = LibraryTrackList.parse(["Song A\(us)Artist\(us)215.5", "", "bad line", "\(us)Nobody\(us)1", "Song A\(us)artist\(us)215.5", "Song B\(us)\(us)abc"])
+        XCTAssertEqual(tracks.map(\.title), ["Song A", "Song A", "Song B"])
+        XCTAssertEqual(tracks[2].duration, 0, "an unreadable length is 0, not a crash")
+        XCTAssertEqual(LibraryTrackList.unique(tracks).count, 2, "same song, different capitalisation, once")
+    }
+}

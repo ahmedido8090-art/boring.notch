@@ -88,9 +88,7 @@ struct AlbumArtView: View {
     }
 
     private var albumArtImage: some View {
-        Image(nsImage: musicManager.albumArt)
-            .interpolation(.high)
-            .resizable().scaledToFit()
+        CrossfadingImage(image: musicManager.albumArt, enabled: FeatureFlag.trackCrossfade.isEnabled)
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: MusicPlayerImageSizes.cornerRadiusInset.opened)
@@ -144,6 +142,7 @@ struct MusicControlsView: View {
     private func songInfo(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MarqueeText(musicManager.songTitle, font: .headline, color: .white, frameWidth: width)
+                .transition(.opacity)
             MarqueeText(
                 musicManager.artistName,
                 font: .headline,
@@ -153,7 +152,21 @@ struct MusicControlsView: View {
                 frameWidth: width
             )
             .fontWeight(.medium)
-            if Defaults[.enableLyrics] {
+            if mediaKind != .music {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    let elapsed = musicManager.isPlaying
+                        ? musicManager.elapsedTime + timeline.date.timeIntervalSince(musicManager.timestampDate) * musicManager.playbackRate
+                        : musicManager.elapsedTime
+                    let text = MediaAwareness.summary(kind: mediaKind, elapsed: elapsed, duration: musicManager.songDuration,
+                                                      rate: musicManager.playbackRate, now: timeline.date)
+                    if !text.isEmpty {
+                        Label(text, systemImage: mediaKind.symbol)
+                            .font(.caption).foregroundStyle(.gray).lineLimit(1)
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+            }
+            if Defaults[.enableLyrics] && mediaKind == .music {
                 TimelineView(.animation(minimumInterval: 0.25)) { timeline in
                     let currentElapsed: Double = {
                         guard musicManager.isPlaying else { return musicManager.elapsedTime }
@@ -230,13 +243,19 @@ struct MusicControlsView: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
+    /// Music, video or podcast, when "Video and podcast awareness" is on.
+    private var mediaKind: MediaKind {
+        FeatureFlag.videoAwareness.isEnabled
+            ? MediaAwareness.classify(bundleID: musicManager.bundleIdentifier, duration: musicManager.songDuration) : .music
+    }
+
     private var activeSlots: [MusicControlButton] {
         let sanitizedLimit = min(
             max(slotLimit, MusicControlButton.minSlotCount),
             MusicControlButton.maxSlotCount
         )
         let padded = slotConfig.padded(to: sanitizedLimit, filler: .none)
-        let result = Array(padded.prefix(sanitizedLimit))
+        let result = MediaAwareness.slots(Array(padded.prefix(sanitizedLimit)), kind: mediaKind)
         // If calendar and camera are both visible alongside music, hide the edge slots
         let shouldHideEdges = Defaults[.showCalendar] && Defaults[.showMirror] && vm.camera.cameraAvailable && vm.camera.isSessionRunning
         if shouldHideEdges && result.count >= 5 {

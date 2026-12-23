@@ -113,6 +113,18 @@ final class LyricsService: ObservableObject {
         await task.value
     }
 
+    /// Fetches lyrics for a track into the disk cache without touching what is on screen.
+    /// Returns true when the track ends up cached (it already was, or it was just found).
+    func prefetch(title: String, artist: String, duration: Double) async -> Bool {
+        let key = cacheKey(title: title, artist: artist)
+        if lyricsCache.object(forKey: key as NSString) != nil || LyricsDiskCache.load(key: key) != nil { return true }
+        let result = await fetchLyricsFromWeb(title: title, artist: artist, duration: duration)
+        guard !result.plain.isEmpty else { return false }
+        lyricsCache.setObject(LyricsEntry(plain: result.plain, lines: result.lines), forKey: key as NSString)
+        LyricsDiskCache.save(CachedLyrics(plain: result.plain, lines: result.lines), key: key)
+        return true
+    }
+
     /// Clears all lyrics data.
     func clearLyrics() {
         currentFetchTask?.cancel()

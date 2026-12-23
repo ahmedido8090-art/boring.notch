@@ -150,6 +150,17 @@ struct MediaSettingsView: View {
             } header: {
                 Text("Player appearance")
             }
+            Section {
+                Toggle(isOn: Binding(get: { FeatureFlag.videoAwareness.isEnabled }, set: { FeatureFlag.videoAwareness.setEnabled($0) })) {
+                    SettingLabel("Video and podcast awareness", info: "For videos in a browser or player, and for podcasts, skip back and forward replace previous and next, and the player shows how long is left and when it will end. Chapters and skip-intro aren't available: players and browsers don't share them with the system.")
+                }
+                Toggle(isOn: Binding(get: { FeatureFlag.trackCrossfade.isEnabled }, set: { FeatureFlag.trackCrossfade.setEnabled($0) })) {
+                    SettingLabel("Cross-fade between tracks", info: "The artwork dissolves into the next track's instead of swapping.")
+                }
+            } header: {
+                Text("Player")
+            }
+            OfflineLyricsSection()
         }
         .accentColor(.effectiveAccent)
         .navigationTitle("Media")
@@ -216,5 +227,46 @@ struct MediaSettingsView: View {
         Text(text)
             .foregroundStyle(.secondary)
             .font(.caption)
+    }
+}
+
+private struct OfflineLyricsSection: View {
+    @ObservedObject private var prefetcher = LyricsPrefetcher.shared
+    @Default(.featureFlagOverrides) private var overrides
+
+    private var enabled: Bool { FeatureFlag.lyricsOffline.isEnabled(overrides: overrides) }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { enabled }, set: { FeatureFlag.lyricsOffline.setEnabled($0) })) {
+                SettingLabel("Offline lyrics pack", info: "Downloads lyrics for the first 500 songs in your Apple Music library, so they appear instantly and without a network. Lyrics for other players are saved as you listen.")
+            }
+            if enabled {
+                switch prefetcher.state {
+                case .idle:
+                    Button("Download lyrics for my library") { prefetcher.start() }
+                case .listing:
+                    HStack { ProgressView().controlSize(.small); Text("Reading your library…") }
+                    Button("Cancel") { prefetcher.cancel() }
+                case .running(let done, let total, let found):
+                    ProgressView(value: Double(done), total: Double(max(total, 1)))
+                    HStack {
+                        Text("\(done) of \(total) songs · \(found) with lyrics").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Cancel") { prefetcher.cancel() }
+                    }
+                case .finished(let found, let total):
+                    Text("Done: \(found) of \(total) songs have lyrics saved.").font(.callout)
+                    Button("Run again") { prefetcher.start() }
+                case .failed(let message):
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                    Button("Try again") { prefetcher.start() }
+                }
+            }
+        } header: {
+            Text("Lyrics offline")
+        } footer: {
+            HelpText("About one song a second, so a full library takes several minutes. You can close this window while it runs. macOS may clear the cache when it needs the space.")
+        }
     }
 }
