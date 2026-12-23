@@ -604,3 +604,16 @@ final class WatchProtocolTests: XCTestCase {
         XCTAssertFalse(PairingGate.sameText("123456", "123457"))
     }
 }
+
+// MARK: Phase 8 — the catalog
+
+final class CatalogTests: XCTestCase {
+    func testEveryNewFeatureIsInTheCatalogOnceAndHasASettingsTab() {
+        let ids = FeatureCatalog.features.map(\.id)
+        XCTAssertEqual(ids.count, Set(ids).count, "catalog ids are unique")
+        let new = FeatureCatalog.whatsNew
+        XCTAssertGreaterThanOrEqual(new.count, 7)
+        XCTAssertTrue(new.contains { $0.tab == .extras } && new.contains { $0.tab == .diagnostics })
+        XCTAssertEqual(FeatureTour.version, 4)
+    }
+}

@@ -11,6 +11,12 @@
         }
       }
     },
+    " " : {
+
+    },
+    " · %lld-day streak" : {
+
+    },
     " (default)" : {
       "localizations" : {
         "de" : {
@@ -181,6 +187,15 @@
         }
       }
     },
+    "“Add a task in Boring Notch”, “Complete a task”, or “What's left?” work from Spotlight, Siri and the Shortcuts app." : {
+
+    },
+    "“Copy path” drop zone" : {
+
+    },
+    "“Follow system” uses the matching option in System Settings → Accessibility → Display. Choose Always or Never to differ from it in this app only." : {
+
+    },
     "(%@)" : {
       "localizations" : {
         "en" : {
@@ -305,6 +320,9 @@
         }
       }
     },
+    "%@ left" : {
+
+    },
     "%@ notification" : {
       "comment" : "A label describing the notification. The argument is the name of the app that sent the notification.",
       "localizations" : {
@@ -398,6 +416,16 @@
         }
       }
     },
+    "%@%% CPU · %lld MB" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%% CPU · %2$lld MB"
+          }
+        }
+      }
+    },
     "%@x" : {
       "comment" : "Animation speed multiplier.",
       "localizations" : {
@@ -460,6 +488,110 @@
           }
         }
       }
+    },
+    "%lld connected" : {
+
+    },
+    "%lld dBm" : {
+
+    },
+    "%lld done · %lld left to sort out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld done · %2$lld left to sort out"
+          }
+        }
+      }
+    },
+    "%lld done · everything finished" : {
+
+    },
+    "%lld feature switches and the activity order go back to their defaults. Your data isn't touched." : {
+
+    },
+    "%lld files" : {
+
+    },
+    "%lld h %lld min left" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld h %2$lld min left"
+          }
+        }
+      }
+    },
+    "%lld items" : {
+
+    },
+    "%lld min left" : {
+
+    },
+    "%lld minutes" : {
+
+    },
+    "%lld of %lld songs · %lld with lyrics" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld songs · %3$lld with lyrics"
+          }
+        }
+      }
+    },
+    "%lld planned for tomorrow" : {
+
+    },
+    "%lld QR codes found" : {
+
+    },
+    "%lld s" : {
+
+    },
+    "%lld s left" : {
+
+    },
+    "%lld settings go back to their defaults. Your data isn't touched." : {
+
+    },
+    "%lld task%@ still open." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld task%2$@ still open."
+          }
+        }
+      }
+    },
+    "%lld tasks finished" : {
+
+    },
+    "%lld unfinished from before · tap to write today's tasks" : {
+
+    },
+    "%lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+
+    },
+    "%llds" : {
+
+    },
+    "↩" : {
+
     },
     "+%lld" : {
       "localizations" : {
@@ -566,6 +698,105 @@
           }
         }
       }
+    },
+    "|" : {
+
+    },
+    "⌃⌥%lld" : {
+
+    },
+    "1 hour" : {
+
+    },
+    "1 minute" : {
+
+    },
+    "2 hours" : {
+
+    },
+    "5 minutes" : {
+
+    },
+    "15 minutes" : {
+
+    },
+    "30 minutes" : {
+
+    },
+    "30 seconds" : {
+
+    },
+    "A bigger flash when a breakdown explodes back into the track." : {
+
+    },
+    "A copied phone number, address, tracking number or date offers an action." : {
+
+    },
+    "A Downloads tab on the shelf" : {
+
+    },
+    "A faint, blurred copy of the cover lights up behind the bars and brightens on the beat." : {
+
+    },
+    "A feature that is switched off doesn't need its permission, so those show as OK." : {
+
+    },
+    "A Focus is on right now." : {
+
+    },
+    "A fresh install turns on a short recommended set. The rest are opt-in, so nothing runs that you didn't ask for." : {
+
+    },
+    "A gentle 20-20-20 reminder to rest your eyes." : {
+
+    },
+    "A glow that fades into nothing" : {
+
+    },
+    "A little character that lives by the notch and reacts to what you do." : {
+
+    },
+    "A little potato lives in your menu bar. He walks around, sits on the edge, fishes, reads, naps in his little bed at night and dances to your music. Click him to say hi. You can rename him, recolour him or turn him off in Settings." : {
+
+    },
+    "A little potato that lives in your menu bar: he strolls along it, slips behind the notch, hangs from the bottom edge, naps at night and dances when music plays. Turn off “Roam the whole menu bar” to keep him on the notch only. Turning him off brings back the classic face (if enabled in Appearance)." : {
+
+    },
+    "A one-time code in a notification goes on the clipboard and shows as a chip in the banner. It's marked as concealed, so clipboard history skips it." : {
+
+    },
+    "A plan or review drop you swipe away comes back (up to three times) until you open it. Tapping the plan drop lets you type tasks right under the notch; the quick-add shortcut does the same any time (set it in Shortcuts)." : {
+
+    },
+    "A preset keeps the module order, tab order, opening tab and which modules are on. Save the current arrangement to come back to it." : {
+
+    },
+    "A quick look at yourself in the notch." : {
+
+    },
+    "A ring around the right side of the notch fills as a file downloads, copies, uploads or arrives by AirDrop; a check shows when it's done. The shelf's Downloads tab shows speed, time left, a cancel button (where the app allows it) and the finished file to drag out, reveal, move, compress or AirDrop. Xcode builds and other apps' uploads (Dropbox…) don't publish progress macOS can read, so they can't be shown. Finder copies depend on the copy publishing its progress to macOS, so very quick ones may not show." : {
+
+    },
+    "A small tap on the trackpad when the notch opens, closes, a file lands, something is copied or a device connects." : {
+
+    },
+    "A smarter clipboard" : {
+
+    },
+    "A soft album-coloured glow along the top of the screen that follows the beat." : {
+
+    },
+    "A soft glow in the album's colours that follows the beat. Off with Reduce Motion or the battery saver, and it can't flash more than about 3 times a second." : {
+
+    },
+    "A tiny potato who lives in your menu bar. He walks around, naps, reads, fishes and dances to your music." : {
+
+    },
+    "A visualizer that feels the music" : {
+
+    },
+    "A visualizer that wears the cover" : {
+
     },
     "About" : {
       "localizations" : {
@@ -684,6 +915,22 @@
           }
         }
       }
+    },
+    "about %lld h %lld min left" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "about %1$lld h %2$lld min left"
+          }
+        }
+      }
+    },
+    "about %lld min left" : {
+
+    },
+    "About one song a second, so a full library takes several minutes. You can close this window while it runs. macOS may clear the cache when it needs the space." : {
+
     },
     "Accent color" : {
       "comment" : "Slider color option: accent color",
@@ -809,6 +1056,9 @@
           }
         }
       }
+    },
+    "Accent colour and idle animation." : {
+
     },
     "Access Denied" : {
       "comment" : "Camera permission placeholder title",
@@ -987,6 +1237,15 @@
         }
       }
     },
+    "Accessibility (helper)" : {
+
+    },
+    "Accessory" : {
+
+    },
+    "Activities" : {
+
+    },
     "Actual Size" : {
       "localizations" : {
         "de" : {
@@ -1158,6 +1417,18 @@
         }
       }
     },
+    "Add ${taskTitle}" : {
+
+    },
+    "Add a buddy" : {
+
+    },
+    "Add a task…" : {
+
+    },
+    "Add app…" : {
+
+    },
     "Add Application…" : {
       "comment" : "A button that adds an application to the list of allowed notifications.",
       "localizations" : {
@@ -1324,6 +1595,15 @@
         }
       }
     },
+    "Add or complete a task by voice, from Spotlight, or in a shortcut." : {
+
+    },
+    "Add Task" : {
+
+    },
+    "Add to Calendar" : {
+
+    },
     "Add to Favorites" : {
       "localizations" : {
         "en-GB" : {
@@ -1376,6 +1656,55 @@
         }
       }
     },
+    "Added “%@” for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Added “%1$@” for %2$@."
+          }
+        }
+      }
+    },
+    "Adds a button to the battery menu that turns Low Power Mode on or off. macOS asks for an administrator password (or Touch ID) each time, because only an administrator may change it." : {
+
+    },
+    "Adds a task to your daily list in the notch." : {
+
+    },
+    "Adds two commands to Search (type > in the Search tab): make a QR code from what you copied, and read a QR code from an image you copied. Reading the live screen would need Screen Recording permission, so take a screenshot to the clipboard instead (⌃⌘⇧4)." : {
+
+    },
+    "After 1 day" : {
+
+    },
+    "After 1 hour" : {
+
+    },
+    "After 5 minutes" : {
+
+    },
+    "AirDrop" : {
+
+    },
+    "AirDrop receives" : {
+
+    },
+    "AirDrop…" : {
+
+    },
+    "AirPods and speakers announce themselves, with battery warnings, a chime and per-device volume." : {
+
+    },
+    "AirPods Pro" : {
+
+    },
+    "AirPods, Bluetooth speakers and USB headsets, with battery levels where the device reports them. Tap a device banner to pick the sound output. Battery is checked every 5 minutes while a Bluetooth device is connected; earbuds in their case aren't connected, so the case can't be watched." : {
+
+    },
+    "Album colour text" : {
+
+    },
     "All Applications" : {
       "localizations" : {
         "es" : {
@@ -1421,6 +1750,12 @@
           }
         }
       }
+    },
+    "All done for today" : {
+
+    },
+    "All to tomorrow" : {
+
     },
     "All-day" : {
       "localizations" : {
@@ -1658,6 +1993,15 @@
         }
       }
     },
+    "Also remind me about posture" : {
+
+    },
+    "Always" : {
+
+    },
+    "Always battery saver" : {
+
+    },
     "Always follow active display" : {
       "comment" : "A toggle that allows the user to have Boring Notch follow the active display.",
       "localizations" : {
@@ -1686,6 +2030,15 @@
           }
         }
       }
+    },
+    "Always full speed" : {
+
+    },
+    "Always hide the text" : {
+
+    },
+    "Always on" : {
+
     },
     "Always Open With" : {
       "localizations" : {
@@ -1963,6 +2316,15 @@
         }
       }
     },
+    "Always shown" : {
+
+    },
+    "Ambient" : {
+
+    },
+    "Animation" : {
+
+    },
     "Animation speed" : {
       "localizations" : {
         "de" : {
@@ -2209,6 +2571,9 @@
         }
       }
     },
+    "Appears like this" : {
+
+    },
     "Apple Music" : {
       "comment" : "Apple Music service name.",
       "localizations" : {
@@ -2220,6 +2585,12 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "Apple Watch" : {
+
+    },
+    "Apple Watch companion" : {
+
     },
     "Apps" : {
       "localizations" : {
@@ -2266,6 +2637,18 @@
           }
         }
       }
+    },
+    "Artwork and title morph between tracks." : {
+
+    },
+    "Ask Siri, Spotlight or Shortcuts" : {
+
+    },
+    "At a time you choose, the notch drops a note. Write your tasks in the Tasks tab; in the evening, check off what you did and send the rest to tomorrow or delete them. If your Mac was closed, the note drops when you log in." : {
+
+    },
+    "At night (schedule)" : {
+
     },
     "Audio is processed locally for the visualizer and never recorded, stored, or shared." : {
       "localizations" : {
@@ -2334,6 +2717,15 @@
           }
         }
       }
+    },
+    "Audio visualizer" : {
+
+    },
+    "Aurora" : {
+
+    },
+    "Auto style uses the new looks too" : {
+
     },
     "Auto-scroll to next event" : {
       "localizations" : {
@@ -2914,6 +3306,27 @@
         }
       }
     },
+    "Away" : {
+
+    },
+    "Away after" : {
+
+    },
+    "Back" : {
+
+    },
+    "Back to recommended…" : {
+
+    },
+    "Back to the standard layout…" : {
+
+    },
+    "Back to today" : {
+
+    },
+    "Back up" : {
+
+    },
     "Background Removal Failed" : {
       "localizations" : {
         "es" : {
@@ -3094,7 +3507,19 @@
         }
       }
     },
-    "Bars hang below the closed notch while music plays. Requires real-time audio waveform." : {
+    "Banners say how long a device should work, learned from how it drained before." : {
+
+    },
+    "Bars" : {
+
+    },
+    "Bars for bass-heavy tracks, wave for airy ones, liquid for mellow, dots for busy. Listens for a few seconds first and never flips back and forth." : {
+
+    },
+    "Bars take the colours of the album art, can show the cover through them, and crossfade between tracks." : {
+
+    },
+    "Bars, dots, wave or liquid under the closed notch, with tempo, drops and auto style." : {
 
     },
     "Battery" : {
@@ -3215,6 +3640,9 @@
         }
       }
     },
+    "Battery indicator" : {
+
+    },
     "Battery Information" : {
       "localizations" : {
         "cs" : {
@@ -3332,6 +3760,18 @@
           }
         }
       }
+    },
+    "Battery level and power-status pop-ups in the notch." : {
+
+    },
+    "Battery low" : {
+
+    },
+    "Battery saver for animations" : {
+
+    },
+    "Battery saver runs the animations at 30 fps and turns the glow off. Automatic switches it on while you're on battery, in Low Power Mode or when the Mac runs hot. Audio capture also pauses while the displays sleep or the screen is locked." : {
+
     },
     "Battery Settings" : {
       "localizations" : {
@@ -3569,6 +4009,9 @@
         }
       }
     },
+    "Battery time left" : {
+
+    },
     "Behavior" : {
       "localizations" : {
         "de" : {
@@ -3620,6 +4063,9 @@
           }
         }
       }
+    },
+    "Behaviour" : {
+
     },
     "Beta" : {
       "comment" : "Update channel: beta",
@@ -3720,6 +4166,12 @@
           }
         }
       }
+    },
+    "Blurs the clipboard, search results and message text while a Bluetooth device you carry is away from the Mac." : {
+
+    },
+    "Body colour" : {
+
     },
     "Boring Notch" : {
       "localizations" : {
@@ -4108,6 +4560,12 @@
         }
       }
     },
+    "Boring Notch wants to turn off Low Power Mode." : {
+
+    },
+    "Boring Notch wants to turn on Low Power Mode." : {
+
+    },
     "Boring Notch's Now Playing components are unavailable. Reopen or reinstall the app." : {
       "comment" : "Now Playing setup failure message shown when required bundled components cannot be used.",
       "localizations" : {
@@ -4260,6 +4718,12 @@
           }
         }
       }
+    },
+    "Bow" : {
+
+    },
+    "Brighter secondary text and stronger outlines on banners and rings." : {
+
     },
     "Brightness" : {
       "localizations" : {
@@ -4419,6 +4883,21 @@
         }
       }
     },
+    "Bring all to today" : {
+
+    },
+    "Brotato" : {
+
+    },
+    "Browser downloads" : {
+
+    },
+    "Browser downloads, Finder copies and AirDrop receives show a progress ring on the notch, and a check when they finish." : {
+
+    },
+    "Buddy" : {
+
+    },
     "Built-in" : {
       "comment" : "OSD Sources: Built-in",
       "localizations" : {
@@ -4507,6 +4986,9 @@
           }
         }
       }
+    },
+    "Burst on drops" : {
+
     },
     "Calendar" : {
       "localizations" : {
@@ -4862,6 +5344,12 @@
         }
       }
     },
+    "Call" : {
+
+    },
+    "Calm" : {
+
+    },
     "Camera" : {
       "comment" : "A label for the camera picker.",
       "localizations" : {
@@ -4992,6 +5480,9 @@
         }
       }
     },
+    "Can't read your Focus status yet. Grant Full Disk Access to BoringNotchXPCHelper in System Settings → Privacy & Security." : {
+
+    },
     "Cancel" : {
       "comment" : "Cancel button title",
       "localizations" : {
@@ -5110,6 +5601,18 @@
           }
         }
       }
+    },
+    "Cancel timer" : {
+
+    },
+    "Cap" : {
+
+    },
+    "Card" : {
+      "comment" : "OSD style"
+    },
+    "Case" : {
+
     },
     "Change media with horizontal gestures" : {
       "localizations" : {
@@ -5304,6 +5807,9 @@
           }
         }
       }
+    },
+    "Chapters, progress and skip-intro for video and podcasts in the browser." : {
+
     },
     "Charging" : {
       "localizations" : {
@@ -5629,6 +6135,9 @@
         }
       }
     },
+    "Check again" : {
+
+    },
     "Check Again" : {
       "comment" : "A button that refreshes the availability of the 'Now Playing' media source.",
       "localizations" : {
@@ -5934,6 +6443,12 @@
           }
         }
       }
+    },
+    "Checking…" : {
+
+    },
+    "Choose a backup…" : {
+
     },
     "Choose a Music Source" : {
       "localizations" : {
@@ -6456,6 +6971,9 @@
         }
       }
     },
+    "Choose where to move the file" : {
+
+    },
     "Choose which service to use when sharing files from the shelf. Click the shelf button to select files, or drag files onto it to share immediately." : {
       "localizations" : {
         "de" : {
@@ -6686,6 +7204,9 @@
         }
       }
     },
+    "Classic" : {
+      "comment" : "OSD style"
+    },
     "Clear" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6738,6 +7259,12 @@
           }
         }
       }
+    },
+    "Clear clipboard history" : {
+
+    },
+    "Clear history" : {
+
     },
     "Clear slot" : {
       "localizations" : {
@@ -6851,8 +7378,31 @@
         }
       }
     },
+    "Clear the code after" : {
+
+    },
+    "Click him to say hi." : {
+
+    },
+    "Click to interact" : {
+
+    },
+    "Clipboard" : {
+
+    },
+    "Clipboard action chips" : {
+
+    },
+    "Clipboard cleared" : {
+
+    },
+    "Clipboard history" : {
+
+    },
+    "Clipboard history is off (Settings > Shelf)" : {
+
+    },
     "Close" : {
-      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -7094,6 +7644,9 @@
         }
       }
     },
+    "Code" : {
+
+    },
     "Color Presets" : {
       "localizations" : {
         "de" : {
@@ -7318,6 +7871,18 @@
         }
       }
     },
+    "Colour" : {
+
+    },
+    "Colour, outfit and name go back to the defaults." : {
+
+    },
+    "Colours move with the music" : {
+
+    },
+    "Combine into one PDF" : {
+
+    },
     "Compact mode" : {
       "localizations" : {
         "de" : {
@@ -7375,6 +7940,15 @@
           }
         }
       }
+    },
+    "Compact player only" : {
+
+    },
+    "Complete ${task}" : {
+
+    },
+    "Complete Task" : {
+
     },
     "Compress" : {
       "comment" : "Context menu item: Compress",
@@ -7501,6 +8075,9 @@
         }
       }
     },
+    "Compressed" : {
+
+    },
     "Compression:" : {
       "localizations" : {
         "es" : {
@@ -7552,6 +8129,12 @@
           }
         }
       }
+    },
+    "Connected" : {
+
+    },
+    "Connected · works ~4 h 30 min" : {
+
     },
     "Connects directly to the Apple Music app." : {
       "comment" : "Onboarding description of the Apple Music source.",
@@ -7953,6 +8536,9 @@
         }
       }
     },
+    "Convert and undo" : {
+
+    },
     "Convert Image" : {
       "localizations" : {
         "es" : {
@@ -8130,6 +8716,27 @@
         }
       }
     },
+    "Convert images, resize, merge PDFs from the drop zone, with an Undo chip for moves and conversions." : {
+
+    },
+    "Convert to %@" : {
+
+    },
+    "Convert…" : {
+
+    },
+    "Converting…" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copied (original stays)" : {
+
+    },
+    "Copied: %@" : {
+
+    },
     "Copy" : {
       "comment" : "Context menu item: Copy",
       "localizations" : {
@@ -8254,6 +8861,18 @@
           }
         }
       }
+    },
+    "Copy a path or Markdown link, AirDrop, zip or move a dropped file." : {
+
+    },
+    "Copy an image first (⌃⌘⇧4 takes a screenshot to the clipboard)" : {
+
+    },
+    "Copy file path" : {
+
+    },
+    "Copy image" : {
+
     },
     "Copy items on drag" : {
       "localizations" : {
@@ -8413,6 +9032,9 @@
         }
       }
     },
+    "Copy path" : {
+
+    },
     "Copy Path" : {
       "comment" : "Context menu item: Copy Path",
       "localizations" : {
@@ -8538,6 +9160,18 @@
         }
       }
     },
+    "Copy report" : {
+
+    },
+    "Copy some text or a link first" : {
+
+    },
+    "Copy text from image" : {
+
+    },
+    "Copy verification codes" : {
+
+    },
     "Could not verify Now Playing" : {
       "comment" : "Title of the passive notice shown when the Now Playing availability probe fails.",
       "localizations" : {
@@ -8584,6 +9218,30 @@
           }
         }
       }
+    },
+    "Couldn't convert" : {
+
+    },
+    "Couldn't read that file." : {
+
+    },
+    "Couldn't read your Music library. Allow Boring Notch to control Music in System Settings → Privacy & Security → Automation." : {
+
+    },
+    "Couldn't send: allow the helper to control Messages" : {
+
+    },
+    "Couldn't send. macOS may be asking whether the helper can control Messages." : {
+
+    },
+    "Couldn't undo" : {
+
+    },
+    "Cover glow behind the bars" : {
+
+    },
+    "Cover-coloured visualizer" : {
+
     },
     "Create PDF" : {
       "comment" : "Context menu item: Create PDF",
@@ -8709,6 +9367,12 @@
           }
         }
       }
+    },
+    "Cross-fade between tracks" : {
+
+    },
+    "Crown" : {
+
     },
     "Currently selected: %@" : {
       "localizations" : {
@@ -9447,6 +10111,12 @@
         }
       }
     },
+    "Daily tasks" : {
+
+    },
+    "day streak" : {
+
+    },
     "Default" : {
       "comment" : "Sneak Peek style: Default",
       "localizations" : {
@@ -9568,6 +10238,7 @@
     },
     "Define what happens when you hold the Option key while pressing media keys." : {
       "comment" : "Text displayed in a picker that lets the user select the behavior of the Option key when pressing media keys.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9606,6 +10277,15 @@
           }
         }
       }
+    },
+    "Delete" : {
+
+    },
+    "Delete “%@”?" : {
+
+    },
+    "Delete the rest" : {
+
     },
     "Description" : {
       "extractionState" : "stale",
@@ -9726,6 +10406,15 @@
         }
       }
     },
+    "Device banners" : {
+
+    },
+    "Device banners learn how fast each device drains and say how long it should work, right when it connects. You'll also hear when each earbud and the case reach 100%." : {
+
+    },
+    "Device connects" : {
+
+    },
     "Device Control and Data Access" : {
       "localizations" : {
         "en" : {
@@ -9777,6 +10466,30 @@
           }
         }
       }
+    },
+    "Device you carry" : {
+
+    },
+    "Devices" : {
+
+    },
+    "Devices that keep you posted" : {
+
+    },
+    "Diagnostics" : {
+
+    },
+    "Dim" : {
+
+    },
+    "Dim the notch's accents and glow when it is dark." : {
+
+    },
+    "Dimmed to %lld%%" : {
+
+    },
+    "Dims the screen-edge glow and the visualizer in the evening so they don't light up a dark room. It uses the clock (or Dark Mode); the Mac's ambient light sensor isn't available to apps." : {
+
     },
     "Disabled" : {
       "extractionState" : "stale",
@@ -9897,6 +10610,9 @@
         }
       }
     },
+    "Disconnected" : {
+
+    },
     "Dismiss notification" : {
       "comment" : "A button that dismisses a notification.",
       "localizations" : {
@@ -9937,6 +10653,9 @@
           }
         }
       }
+    },
+    "Display" : {
+
     },
     "Display behavior" : {
       "comment" : "The title of a picker that lets the user choose how the app displays itself.",
@@ -10012,6 +10731,31 @@
           }
         }
       }
+    },
+    "Don't show" : {
+
+    },
+    "Done" : {
+
+    },
+    "done this week" : {
+
+    },
+    "Done: “%@”." : {
+
+    },
+    "Done: %lld of %lld songs have lyrics saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done: %1$lld of %2$lld songs have lyrics saved."
+          }
+        }
+      }
+    },
+    "Dots" : {
+
     },
     "Download and install updates automatically" : {
       "comment" : "A checkbox that allows users to download and install updates automatically.",
@@ -10089,6 +10833,30 @@
           }
         }
       }
+    },
+    "Download lyrics ahead of time so they show without a network." : {
+
+    },
+    "Download lyrics for my library" : {
+
+    },
+    "Download progress, Convert and Undo" : {
+
+    },
+    "Downloads" : {
+
+    },
+    "Downloads and transfers" : {
+
+    },
+    "Downloads at a glance" : {
+
+    },
+    "Downloads folder" : {
+
+    },
+    "Downloads lyrics for the first 500 songs in your Apple Music library, so they appear instantly and without a network. Lyrics for other players are saved as you listen." : {
+
     },
     "Drag a control onto a slot" : {
       "localizations" : {
@@ -10202,6 +10970,15 @@
         }
       }
     },
+    "Drag a file toward the notch and it opens to the shelf: drop on the share target to AirDrop, on the shelf to keep it, or on “Copy path” to copy its full path." : {
+
+    },
+    "Drag a file toward the notch: it opens to the shelf with three targets. Share it, keep it on the shelf, or copy its path." : {
+
+    },
+    "Drag files to the notch" : {
+
+    },
     "Drag items in the preview to reorder or drop from the palette" : {
       "localizations" : {
         "de" : {
@@ -10307,6 +11084,21 @@
           }
         }
       }
+    },
+    "Drag out" : {
+
+    },
+    "Dragging files to the notch" : {
+
+    },
+    "Draws the notch's panels and banners solid instead of blurred." : {
+
+    },
+    "Drop a file, pick an action" : {
+
+    },
+    "Drop a file, see what you can do" : {
+
     },
     "Drop files here" : {
       "localizations" : {
@@ -10426,6 +11218,15 @@
         }
       }
     },
+    "Drop files on the notch to keep them, share them, or act on them." : {
+
+    },
+    "Drop-zone actions" : {
+
+    },
+    "During a silent intro or gap the bars drift slowly instead of going flat. It stops after about 25 seconds and never runs in battery saver." : {
+
+    },
     "e.g., 1920" : {
       "localizations" : {
         "es" : {
@@ -10471,6 +11272,15 @@
           }
         }
       }
+    },
+    "Each app gets its own waveform: soft rings for chats, a swell for mail, a wave for work tools. Skipped with Reduce Motion." : {
+
+    },
+    "Each bar takes the colour of the part of the album art above it. Dark covers keep it calm, bright ones push it harder, and the colours melt into the next song's cover when the track changes. Turn on “Show the cover through the bars” to see the art itself." : {
+
+    },
+    "Electric mouse ears" : {
+
     },
     "Empty slot" : {
       "localizations" : {
@@ -11583,6 +12393,15 @@
         }
       }
     },
+    "End of song" : {
+
+    },
+    "End of this song" : {
+
+    },
+    "ends %@" : {
+
+    },
     "Enjoy your free time!" : {
       "localizations" : {
         "cs" : {
@@ -11701,6 +12520,15 @@
         }
       }
     },
+    "Entries to keep: %lld" : {
+
+    },
+    "Entry %lld:" : {
+
+    },
+    "Evening review" : {
+
+    },
     "Events" : {
       "comment" : "A section in the calendar settings for toggling events.",
       "localizations" : {
@@ -11753,6 +12581,15 @@
           }
         }
       }
+    },
+    "Every %lld minutes" : {
+
+    },
+    "Every so many minutes of real use, a banner asks you to look 20 feet away for 20 seconds. Time only counts while you are using the Mac, and stepping away counts as the break." : {
+
+    },
+    "Exclude" : {
+
     },
     "Expanded drag detection area" : {
       "localizations" : {
@@ -11859,6 +12696,9 @@
           }
         }
       }
+    },
+    "Export settings…" : {
+
     },
     "Extend hover area" : {
       "localizations" : {
@@ -12091,6 +12931,21 @@
         }
       }
     },
+    "Extras" : {
+
+    },
+    "Eye breaks" : {
+
+    },
+    "Eye-break reminders" : {
+
+    },
+    "FaceTime" : {
+
+    },
+    "Fade" : {
+
+    },
     "Favorite" : {
       "localizations" : {
         "en-GB" : {
@@ -12149,8 +13004,13 @@
         }
       }
     },
+    "Feature switches" : {
+
+    },
+    "Feature tour" : {
+
+    },
     "Features" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12195,6 +13055,15 @@
           }
         }
       }
+    },
+    "Feel" : {
+
+    },
+    "File lands" : {
+
+    },
+    "Files & clipboard" : {
+
     },
     "Files dropped on the shelf will be shared via this service" : {
       "localizations" : {
@@ -12301,6 +13170,21 @@
           }
         }
       }
+    },
+    "Find “%@” in Find My…" : {
+
+    },
+    "Find %@ in Find My" : {
+
+    },
+    "Finder copies" : {
+
+    },
+    "FINE STEPS" : {
+
+    },
+    "Finer steps" : {
+      "comment" : "Option (⌥) key behavior: smaller volume/brightness steps"
     },
     "Finish" : {
       "localizations" : {
@@ -12420,6 +13304,12 @@
         }
       }
     },
+    "Firm" : {
+
+    },
+    "Flame crest (Phoenix-style)" : {
+
+    },
     "Flip video" : {
       "comment" : "A toggle to flip the video.",
       "localizations" : {
@@ -12478,6 +13368,27 @@
           }
         }
       }
+    },
+    "Fluid" : {
+
+    },
+    "Fluid motion" : {
+
+    },
+    "Focus" : {
+
+    },
+    "Follow system" : {
+
+    },
+    "For tomorrow" : {
+
+    },
+    "For videos in a browser or player, and for podcasts, skip back and forward replace previous and next, and the player shows how long is left and when it will end. Chapters and skip-intro aren't available: players and browsers don't share them with the system." : {
+
+    },
+    "Forget unpinned entries" : {
+
     },
     "Format:" : {
       "localizations" : {
@@ -12583,6 +13494,9 @@
         }
       }
     },
+    "Fox spirit (Ahri-style)" : {
+
+    },
     "Frame shape" : {
       "comment" : "A label for the shape of the mirror frame.",
       "localizations" : {
@@ -12641,6 +13555,9 @@
           }
         }
       }
+    },
+    "From" : {
+
     },
     "From all apps" : {
       "localizations" : {
@@ -12894,6 +13811,15 @@
         }
       }
     },
+    "Full strength" : {
+
+    },
+    "fully charged" : {
+
+    },
+    "Fully charged" : {
+
+    },
     "General" : {
       "localizations" : {
         "cs" : {
@@ -13011,6 +13937,9 @@
           }
         }
       }
+    },
+    "Gentle ripple in silence" : {
+
     },
     "Gesture sensitivity" : {
       "localizations" : {
@@ -13388,6 +14317,27 @@
         }
       }
     },
+    "Glass" : {
+
+    },
+    "Glow along the top of the screen" : {
+
+    },
+    "Go back to the recommended set?" : {
+
+    },
+    "Go back to the standard layout?" : {
+
+    },
+    "Go to Home" : {
+
+    },
+    "Go to Shelf" : {
+
+    },
+    "Go to Tasks" : {
+
+    },
     "Gradient" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13676,6 +14626,30 @@
         }
       }
     },
+    "Haptic feedback" : {
+
+    },
+    "Haptic tap when the drop lands" : {
+
+    },
+    "Haptics" : {
+
+    },
+    "Haptics need a Force Touch trackpad. Other pointing devices won't feel anything." : {
+
+    },
+    "Haptics, sound & motion" : {
+
+    },
+    "Headband" : {
+
+    },
+    "Heartbeat" : {
+
+    },
+    "Height, hover to open, gestures, haptics and animation speed." : {
+
+    },
     "Helper Service Unavailable" : {
       "localizations" : {
         "fr" : {
@@ -13721,6 +14695,15 @@
           }
         }
       }
+    },
+    "Here" : {
+
+    },
+    "Hidden notifications show only the app name. Hovering the pill reveals the text." : {
+
+    },
+    "Hidden while you're away" : {
+
     },
     "Hide all-day events" : {
       "localizations" : {
@@ -14288,6 +15271,18 @@
         }
       }
     },
+    "Hide macOS volume overlay for AirPods and other devices" : {
+
+    },
+    "Hide private content when your iPhone or Watch walks away." : {
+
+    },
+    "Hide text for an app…" : {
+
+    },
+    "Hide the text while a display is mirrored" : {
+
+    },
     "Hide title bar" : {
       "localizations" : {
         "de" : {
@@ -14469,6 +15464,9 @@
           }
         }
       }
+    },
+    "Hiding private content when you walk away" : {
+
     },
     "Hierarchical" : {
       "extractionState" : "stale",
@@ -14707,6 +15705,12 @@
         }
       }
     },
+    "Home" : {
+
+    },
+    "Home tab" : {
+
+    },
     "Hover delay" : {
       "localizations" : {
         "de" : {
@@ -14813,6 +15817,12 @@
         }
       }
     },
+    "How did today go?" : {
+
+    },
+    "How long will they last?" : {
+
+    },
     "https://github.com/pear-devs/pear-desktop" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14869,6 +15879,12 @@
           }
         }
       }
+    },
+    "If your Mac is closed or asleep at that time, the note drops as soon as you unlock it. If both were missed, only the review drops." : {
+
+    },
+    "Image" : {
+
     },
     "Image Actions" : {
       "comment" : "Context menu item: Image Actions",
@@ -15075,6 +16091,15 @@
         }
       }
     },
+    "Image tools" : {
+
+    },
+    "Import settings…" : {
+
+    },
+    "Imported %lld settings." : {
+
+    },
     "In progress" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15193,6 +16218,12 @@
           }
         }
       }
+    },
+    "In use" : {
+
+    },
+    "Increase contrast" : {
+
     },
     "Inline" : {
       "comment" : "Sneak Peek style: Inline",
@@ -15514,6 +16545,12 @@
         }
       }
     },
+    "Invoice.pdf" : {
+
+    },
+    "It learns the tempo and keeps the rhythm, flashes on drops, can pick its own style for each song, and fills lyrics word by word. Add a soft screen-edge glow if you like. It eases off by itself on battery." : {
+
+    },
     "Join %@ meeting" : {
       "localizations" : {
         "fr" : {
@@ -15593,6 +16630,15 @@
           }
         }
       }
+    },
+    "Karaoke fill" : {
+
+    },
+    "Karaoke fills word by word. Lyrics you've played before are kept on this Mac, so they show instantly and work offline." : {
+
+    },
+    "Keep a clipboard history" : {
+
     },
     "Keep Boring Notch Updated" : {
       "comment" : "A title for a view that allows users to configure Boring Notch's update preferences.",
@@ -15730,6 +16776,9 @@
         }
       }
     },
+    "Keep the rhythm between hits" : {
+
+    },
     "Keyboard brightness currently supports the built-in source only." : {
       "comment" : "Text displayed in a section of the OSD settings for the keyboard brightness setting.",
       "localizations" : {
@@ -15764,6 +16813,9 @@
           }
         }
       }
+    },
+    "Keyboard shortcuts" : {
+
     },
     "Keyboard Source" : {
       "localizations" : {
@@ -16151,6 +17203,12 @@
         }
       }
     },
+    "Launch at login, menu bar icon, language and which display shows the notch." : {
+
+    },
+    "Layout" : {
+
+    },
     "Layout Preview" : {
       "localizations" : {
         "de" : {
@@ -16256,6 +17314,42 @@
           }
         }
       }
+    },
+    "Learns the tempo so the pulse carries on through quiet or masked beats." : {
+
+    },
+    "LED stack" : {
+
+    },
+    "Left earbud" : {
+
+    },
+    "Left to right, top of this list first. The mirror only appears while the camera is available." : {
+
+    },
+    "Let him roam the whole menu bar" : {
+
+    },
+    "Link copied" : {
+
+    },
+    "Liquid" : {
+
+    },
+    "Listening" : {
+
+    },
+    "Lively" : {
+
+    },
+    "Loading…" : {
+
+    },
+    "Look" : {
+
+    },
+    "Look at something 20 feet away for %lld seconds." : {
+
     },
     "Looking for devices…" : {
       "localizations" : {
@@ -16533,6 +17627,9 @@
         }
       }
     },
+    "Low Power Mode toggle" : {
+
+    },
     "Low Power: Off" : {
       "localizations" : {
         "fr" : {
@@ -16577,6 +17674,9 @@
         }
       }
     },
+    "lowercase" : {
+
+    },
     "Lunar is not installed or not reachable" : {
       "comment" : "Text displayed in a warning banner at the top of the screen when Lunar is not installed or not reachable.",
       "localizations" : {
@@ -16611,6 +17711,24 @@
           }
         }
       }
+    },
+    "Lyric style" : {
+
+    },
+    "Lyrics" : {
+
+    },
+    "Lyrics cache" : {
+
+    },
+    "Lyrics in the visualizer" : {
+
+    },
+    "Lyrics offline" : {
+
+    },
+    "macOS revokes this each time the app is rebuilt or moved." : {
+
     },
     "Made with 🫶🏻 by not so boring not.people" : {
       "localizations" : {
@@ -16729,6 +17847,12 @@
           }
         }
       }
+    },
+    "Make a QR code from the clipboard" : {
+
+    },
+    "Make smaller (quality %lld%%)" : {
+
     },
     "Mark as complete" : {
       "localizations" : {
@@ -16965,6 +18089,12 @@
           }
         }
       }
+    },
+    "Markdown link" : {
+
+    },
+    "Marks a task on your daily list as done." : {
+
     },
     "Match album art" : {
       "comment" : "Slider color option: match album art",
@@ -17450,6 +18580,9 @@
           }
         }
       }
+    },
+    "Mechanical" : {
+
     },
     "Media" : {
       "localizations" : {
@@ -18159,6 +19292,21 @@
         }
       }
     },
+    "Meet your buddy" : {
+
+    },
+    "Merge PDFs" : {
+
+    },
+    "Message" : {
+
+    },
+    "Message to yourself" : {
+
+    },
+    "Messages are sent by the Boring Notch helper, so macOS asks once whether it may control Messages. Nothing leaves your Mac except the iMessage itself." : {
+
+    },
     "Mic" : {
       "localizations" : {
         "cs" : {
@@ -18365,6 +19513,15 @@
         }
       }
     },
+    "Mic muted" : {
+
+    },
+    "Mic on" : {
+
+    },
+    "Minify JSON" : {
+
+    },
     "Mirror" : {
       "comment" : "Camera mirror placeholder title",
       "localizations" : {
@@ -18483,6 +19640,42 @@
           }
         }
       }
+    },
+    "Mirror (bass in the middle)" : {
+
+    },
+    "Mirror the current activity to a companion Apple Watch app." : {
+
+    },
+    "Mirroring system notifications, hiding the native volume HUD, quick paste" : {
+
+    },
+    "Module order, tab order, the opening tab and the calendar, mirror and compact switches return to their defaults. Presets you saved are kept." : {
+
+    },
+    "Morning plan" : {
+
+    },
+    "Motion" : {
+
+    },
+    "Move Here" : {
+
+    },
+    "Move to…" : {
+
+    },
+    "Moved" : {
+
+    },
+    "Moves each finished browser download out of Downloads into Images, Documents, Archives, Installers, Video, Audio or Other. Only files sitting directly in Downloads are touched. Off unless you turn it on." : {
+
+    },
+    "Music" : {
+
+    },
+    "Music player" : {
+
     },
     "Music Source" : {
       "localizations" : {
@@ -18827,7 +20020,6 @@
       }
     },
     "Name" : {
-      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -18944,6 +20136,12 @@
           }
         }
       }
+    },
+    "Name for the current layout" : {
+
+    },
+    "Never" : {
+
     },
     "Never hide" : {
       "localizations" : {
@@ -19063,6 +20261,15 @@
         }
       }
     },
+    "Never record copies from" : {
+
+    },
+    "New code" : {
+
+    },
+    "New notification" : {
+
+    },
     "Next" : {
       "localizations" : {
         "fr" : {
@@ -19102,6 +20309,15 @@
           }
         }
       }
+    },
+    "Next break in about %lld min" : {
+
+    },
+    "Night mode" : {
+
+    },
+    "Night strength" : {
+
     },
     "Nightly" : {
       "comment" : "Update channel: nightly",
@@ -19652,6 +20868,27 @@
         }
       }
     },
+    "No Focus is on right now. \"Show quietly\" hides the text and skips sound and haptics." : {
+
+    },
+    "No matches" : {
+
+    },
+    "No QR code found" : {
+
+    },
+    "No sound in this pack" : {
+
+    },
+    "No tasks yet. Add the first one below." : {
+
+    },
+    "No text found" : {
+
+    },
+    "None" : {
+
+    },
     "Normalize gesture direction" : {
       "localizations" : {
         "de" : {
@@ -19827,6 +21064,12 @@
           }
         }
       }
+    },
+    "Not connected: counts as away" : {
+
+    },
+    "Not in use." : {
+
     },
     "Not Now" : {
       "localizations" : {
@@ -20074,6 +21317,12 @@
         }
       }
     },
+    "Notch behaviour" : {
+
+    },
+    "Notch breathes with the beat" : {
+
+    },
     "Notch chrome" : {
       "localizations" : {
         "en" : {
@@ -20113,6 +21362,9 @@
           }
         }
       }
+    },
+    "Notch closes" : {
+
     },
     "Notch height on non-notch displays" : {
       "localizations" : {
@@ -20338,6 +21590,36 @@
         }
       }
     },
+    "Notch opens" : {
+
+    },
+    "Nothing downloading" : {
+
+    },
+    "Nothing for tomorrow yet" : {
+
+    },
+    "Nothing found" : {
+
+    },
+    "Nothing left. Nice work." : {
+
+    },
+    "Nothing queued after this song." : {
+
+    },
+    "Nothing to send" : {
+
+    },
+    "Nothing was planned today." : {
+
+    },
+    "Notification arrives" : {
+
+    },
+    "Notification mirroring" : {
+
+    },
     "Notifications" : {
       "localizations" : {
         "de" : {
@@ -20383,6 +21665,15 @@
           }
         }
       }
+    },
+    "Notifications & devices" : {
+
+    },
+    "Notifications in the notch" : {
+
+    },
+    "Notifications you can act on" : {
+
     },
     "Now Playing" : {
       "localizations" : {
@@ -20560,6 +21851,15 @@
         }
       }
     },
+    "Now-playing source, sneak peek, lyrics under the artist and player look." : {
+
+    },
+    "Off" : {
+
+    },
+    "Offline lyrics pack" : {
+
+    },
     "OK" : {
       "localizations" : {
         "cs" : {
@@ -20642,6 +21942,9 @@
         }
       }
     },
+    "On the shelf" : {
+
+    },
     "Onboarding" : {
       "localizations" : {
         "fr" : {
@@ -20663,6 +21966,9 @@
           }
         }
       }
+    },
+    "One search across shelf, clipboard, downloads and lyrics." : {
+
     },
     "Only Apple displays are supported. In multi-display setups, the brightness OSD appears on the active display if supported, or on another supported display otherwise." : {
       "comment" : "Tooltip for the brightness OSD warning.",
@@ -21259,6 +22565,9 @@
         }
       }
     },
+    "Open on" : {
+
+    },
     "Open Reminder Settings" : {
       "localizations" : {
         "cs" : {
@@ -21376,6 +22685,9 @@
           }
         }
       }
+    },
+    "Open settings" : {
+
     },
     "Open Settings" : {
       "comment" : "Button title that opens app or system settings",
@@ -21619,6 +22931,21 @@
         }
       }
     },
+    "Open the full list" : {
+
+    },
+    "Open the notch to see the difference. Reduce motion in Accessibility overrides this." : {
+
+    },
+    "Open the notch, quick-add a task, toggle sneak peek, paste from history." : {
+
+    },
+    "Open the shelf's Downloads tab to see speed and time left, cancel a transfer, and drag the finished file out. Reveal it, move it, compress it or AirDrop it in one click. Time Machine backups and iCloud uploads show up too." : {
+
+    },
+    "Open when dragging a file" : {
+
+    },
     "Open With" : {
       "comment" : "Context menu item: Open With",
       "localizations" : {
@@ -21744,6 +23071,9 @@
         }
       }
     },
+    "Opening and closing settle like liquid, and shelf items lift toward the pointer. Turn off for the original springs." : {
+
+    },
     "Opens %@" : {
       "comment" : "A hint that appears when tapping the notification. The argument is the name of the app.",
       "localizations" : {
@@ -21778,6 +23108,12 @@
           }
         }
       }
+    },
+    "opens on %@" : {
+
+    },
+    "Opt-in" : {
+
     },
     "Option (⌥) Key Behavior" : {
       "localizations" : {
@@ -21854,6 +23190,9 @@
           }
         }
       }
+    },
+    "Oscilloscope" : {
+
     },
     "OSD" : {
       "localizations" : {
@@ -22102,6 +23441,15 @@
         }
       }
     },
+    "Overview" : {
+
+    },
+    "Pairing code" : {
+
+    },
+    "Path copied" : {
+
+    },
     "Pause" : {
       "localizations" : {
         "fr" : {
@@ -22141,6 +23489,9 @@
           }
         }
       }
+    },
+    "Pause music in…" : {
+
     },
     "Paused" : {
       "comment" : "Camera interrupted placeholder title",
@@ -22216,6 +23567,15 @@
           }
         }
       }
+    },
+    "Peak caps" : {
+
+    },
+    "Performance" : {
+
+    },
+    "Permissions and helpers" : {
+
     },
     "Pick a Color" : {
       "localizations" : {
@@ -22329,6 +23689,54 @@
         }
       }
     },
+    "Pick a style while an app is playing and it's used whenever that app plays, for example liquid for Apple Music and bars for Spotify." : {
+
+    },
+    "Pick the style from the music" : {
+
+    },
+    "Pin" : {
+
+    },
+    "Pin any item so it survives restarts and stays on top." : {
+
+    },
+    "Pin or unpin" : {
+
+    },
+    "Pin the current track" : {
+
+    },
+    "Pin things to find them here" : {
+
+    },
+    "Pinned" : {
+
+    },
+    "Pinned the current track" : {
+
+    },
+    "Pinning" : {
+
+    },
+    "Plain text (trim spaces)" : {
+
+    },
+    "Plan the day" : {
+
+    },
+    "Plan time" : {
+
+    },
+    "Plan your day" : {
+
+    },
+    "Plan your day, review your day" : {
+
+    },
+    "Plan your morning, review your evening, sync with Reminders." : {
+
+    },
     "Play" : {
       "localizations" : {
         "fr" : {
@@ -22369,6 +23777,9 @@
         }
       }
     },
+    "Play a chime that matches the device" : {
+
+    },
     "Play/Pause" : {
       "localizations" : {
         "fr" : {
@@ -22408,6 +23819,9 @@
           }
         }
       }
+    },
+    "Player" : {
+
     },
     "Player appearance" : {
       "localizations" : {
@@ -22737,6 +24151,15 @@
         }
       }
     },
+    "Posture check" : {
+
+    },
+    "Posture every %lld minutes" : {
+
+    },
+    "Power" : {
+
+    },
     "Preferred display" : {
       "localizations" : {
         "de" : {
@@ -22883,6 +24306,30 @@
         }
       }
     },
+    "Presets" : {
+
+    },
+    "Press again to confirm: %@" : {
+
+    },
+    "Press space on a shelf item for a Quick Look preview." : {
+
+    },
+    "Pretty-print JSON" : {
+
+    },
+    "Preview" : {
+
+    },
+    "Preview plan drop" : {
+
+    },
+    "Preview review drop" : {
+
+    },
+    "Preview the plan drop" : {
+
+    },
     "Previous" : {
       "localizations" : {
         "fr" : {
@@ -22922,6 +24369,12 @@
           }
         }
       }
+    },
+    "Privacy" : {
+
+    },
+    "Productivity" : {
+
     },
     "Progress bar style" : {
       "extractionState" : "stale",
@@ -23023,6 +24476,36 @@
           }
         }
       }
+    },
+    "Progress ring, speed, time left, cancel and finished-file actions." : {
+
+    },
+    "Proximity device" : {
+
+    },
+    "Proximity privacy" : {
+
+    },
+    "Pulse on the beat" : {
+
+    },
+    "Pulse rings" : {
+
+    },
+    "Pulse the visualizer and tuck away lyrics" : {
+
+    },
+    "Put finished downloads on the shelf" : {
+
+    },
+    "Put on shelf" : {
+
+    },
+    "QR codes" : {
+
+    },
+    "QR scanner and generator" : {
+
     },
     "Quick Look" : {
       "comment" : "Context menu item: Quick Look",
@@ -23148,6 +24631,15 @@
           }
         }
       }
+    },
+    "Quick Look previews" : {
+
+    },
+    "Quick paste shortcuts" : {
+
+    },
+    "Quick paste with ⌃⌥1–9" : {
+
     },
     "Quick Share" : {
       "localizations" : {
@@ -23360,6 +24852,9 @@
           }
         }
       }
+    },
+    "Quick-add a task:" : {
+
     },
     "Quit" : {
       "localizations" : {
@@ -23597,6 +25092,27 @@
         }
       }
     },
+    "Radial fan" : {
+
+    },
+    "React to events" : {
+
+    },
+    "React to the app I'm using" : {
+
+    },
+    "Reacting means dancing to music, a startled jump at a notification, curiosity at a file being dragged near, and sleeping late at night." : {
+
+    },
+    "Reacts to the music while the notch is closed." : {
+
+    },
+    "Reading your library…" : {
+
+    },
+    "Ready" : {
+
+    },
     "Real-time audio waveform" : {
       "localizations" : {
         "de" : {
@@ -23667,6 +25183,9 @@
         }
       }
     },
+    "Recently changed" : {
+
+    },
     "Recommended Applications" : {
       "localizations" : {
         "fr" : {
@@ -23706,6 +25225,15 @@
           }
         }
       }
+    },
+    "Reduce motion" : {
+
+    },
+    "Reduce motion is on, so every move is a short fade whatever you choose here. Change it in Accessibility." : {
+
+    },
+    "Reduce transparency" : {
+
     },
     "Release name" : {
       "localizations" : {
@@ -23825,6 +25353,12 @@
         }
       }
     },
+    "Remember a style per music app" : {
+
+    },
+    "Remember history after quitting (encrypted)" : {
+
+    },
     "Remember last tab" : {
       "localizations" : {
         "cs" : {
@@ -23942,6 +25476,18 @@
           }
         }
       }
+    },
+    "Remember the volume for each output" : {
+
+    },
+    "Remind again after" : {
+
+    },
+    "Remind me again if I don't open it" : {
+
+    },
+    "Remind me later" : {
+
     },
     "Reminder access is denied. Please enable it in System Settings." : {
       "localizations" : {
@@ -24178,6 +25724,12 @@
           }
         }
       }
+    },
+    "Reminders access was not granted." : {
+
+    },
+    "Reminders for the drops" : {
+
     },
     "Remove" : {
       "comment" : "Context menu item: Remove",
@@ -24575,6 +26127,12 @@
         }
       }
     },
+    "Remove location and camera info" : {
+
+    },
+    "Remove tracking from link" : {
+
+    },
     "Rename" : {
       "comment" : "Context menu item: Rename",
       "localizations" : {
@@ -24850,6 +26408,18 @@
         }
       }
     },
+    "Replace your settings with a backup?" : {
+
+    },
+    "Replaces springs and slides with short fades, and turns off the glow's movement, tempo pulse and drop bursts." : {
+
+    },
+    "Replaces the system on-screen display with one in the notch." : {
+
+    },
+    "Replay the tour of what the notch can do." : {
+
+    },
     "Report a Bug" : {
       "comment" : "A button that opens a bug report.",
       "localizations" : {
@@ -24887,6 +26457,7 @@
     },
     "Requires %@. Only visible banners are mirrored." : {
       "comment" : "A note that explains that the notification settings require Accessibility to function.",
+      "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -24919,6 +26490,9 @@
           }
         }
       }
+    },
+    "Requires %@. Only visible banners are mirrored. If the notch can't show a banner, the native one is left alone." : {
+
     },
     "Requires a third-party client with API plugin enabled." : {
       "comment" : "Onboarding description of the YouTube Music source.",
@@ -24966,6 +26540,9 @@
           }
         }
       }
+    },
+    "Requires macOS 14.2 or later." : {
+
     },
     "Requires macOS 14.2 or later. Update macOS to enable real-time audio waveform." : {
       "localizations" : {
@@ -25037,7 +26614,26 @@
         }
       }
     },
+    "Reset" : {
+
+    },
+    "Reset %@ to defaults…" : {
+
+    },
+    "Reset %@?" : {
+
+    },
+    "Reset look…" : {
+
+    },
+    "Reset the buddy's look?" : {
+
+    },
+    "Reset the music buttons?" : {
+
+    },
     "Reset to Defaults" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25148,6 +26744,18 @@
           }
         }
       }
+    },
+    "Reset to Defaults…" : {
+
+    },
+    "Resize to %lld px wide or tall" : {
+
+    },
+    "Resize, compress, strip metadata or convert from the drop zone." : {
+
+    },
+    "Rest your eyes" : {
+
     },
     "Restart Boring Notch" : {
       "localizations" : {
@@ -25431,6 +27039,54 @@
         }
       }
     },
+    "Results" : {
+
+    },
+    "Reveal" : {
+
+    },
+    "Reveal in Finder" : {
+
+    },
+    "Review now" : {
+
+    },
+    "Review the day" : {
+
+    },
+    "Review time" : {
+
+    },
+    "Right earbud" : {
+
+    },
+    "Right now" : {
+
+    },
+    "Ripple when the drop lands" : {
+
+    },
+    "Roam the whole menu bar" : {
+
+    },
+    "Run again" : {
+
+    },
+    "Runs the visualizer at 30 fps on battery or in Low Power Mode." : {
+
+    },
+    "Save" : {
+
+    },
+    "Save…" : {
+
+    },
+    "Saved to Downloads" : {
+
+    },
+    "Saves your preferences to a file you can restore on another Mac. Remembered data (device volumes, battery history, clipboard, tasks) isn't included." : {
+
+    },
     "Scale corner radius for closed notch" : {
       "localizations" : {
         "de" : {
@@ -25506,6 +27162,39 @@
           }
         }
       }
+    },
+    "Scan a QR code in the clipboard image" : {
+
+    },
+    "Scan a QR code on screen, or turn the clipboard into one." : {
+
+    },
+    "Scan with your phone" : {
+
+    },
+    "Scout (Teemo-style)" : {
+
+    },
+    "Screen-edge glow" : {
+
+    },
+    "Search" : {
+
+    },
+    "Search everything" : {
+
+    },
+    "Search everything — try @clip, #, or >" : {
+
+    },
+    "Search settings" : {
+
+    },
+    "Search your history, pin what you keep reusing, and right-click to clean up a link, a colour or some JSON. ⌃⌥1–9 pastes an entry straight away. History can be remembered across launches, sealed with a key from your Keychain." : {
+
+    },
+    "Search, pin, clean up and quick-paste what you copied." : {
+
     },
     "Select Files for %@" : {
       "localizations" : {
@@ -25723,6 +27412,45 @@
         }
       }
     },
+    "Send “%@” to my iPhone" : {
+
+    },
+    "Send a test" : {
+
+    },
+    "Send test code notification" : {
+
+    },
+    "Send test device banner" : {
+
+    },
+    "Send test notification" : {
+
+    },
+    "Send text or a link to your own iPhone." : {
+
+    },
+    "Send text or the clipboard to your own iPhone as an iMessage. In Search, type > then “send …”, or choose “Send the clipboard to my iPhone”." : {
+
+    },
+    "Send the clipboard to my iPhone" : {
+
+    },
+    "Sending…" : {
+
+    },
+    "Sensitivity" : {
+
+    },
+    "Sent" : {
+
+    },
+    "Sent to your iPhone" : {
+
+    },
+    "Set your number or Apple ID email in Settings → Extras" : {
+
+    },
     "Settings" : {
       "localizations" : {
         "cs" : {
@@ -25840,6 +27568,9 @@
           }
         }
       }
+    },
+    "Settings in the file overwrite the ones you have now. Export first if you might want them back." : {
+
     },
     "Share…" : {
       "comment" : "Context menu item: Share…",
@@ -26084,6 +27815,9 @@
         }
       }
     },
+    "Short, quiet sounds for notch events. Off by default." : {
+
+    },
     "Shortcuts" : {
       "localizations" : {
         "cs" : {
@@ -26201,6 +27935,9 @@
           }
         }
       }
+    },
+    "Show a dot on the Tasks tab when a plan or review is waiting" : {
+
     },
     "Show audio visualizer under the notch" : {
 
@@ -26718,6 +28455,12 @@
         }
       }
     },
+    "Show feature tour" : {
+
+    },
+    "Show for" : {
+
+    },
     "Show in Finder" : {
       "comment" : "Context menu item: Show in Finder",
       "localizations" : {
@@ -26843,6 +28586,9 @@
         }
       }
     },
+    "Show in Maps" : {
+
+    },
     "Show lyrics below artist name" : {
       "localizations" : {
         "de" : {
@@ -26954,6 +28700,12 @@
           }
         }
       }
+    },
+    "Show lyrics in the visualizer" : {
+
+    },
+    "Show me" : {
+
     },
     "Show menu bar icon" : {
       "localizations" : {
@@ -27213,6 +28965,9 @@
           }
         }
       }
+    },
+    "Show normally" : {
+
     },
     "Show notch on lock screen" : {
       "localizations" : {
@@ -27489,6 +29244,9 @@
           }
         }
       }
+    },
+    "Show on every display" : {
+
     },
     "Show OSD" : {
       "comment" : "Option (⌥) key behavior: Show OSD",
@@ -28150,6 +29908,9 @@
         }
       }
     },
+    "Show quietly" : {
+
+    },
     "Show remaining time instead of duration" : {
       "comment" : "A toggle to show the remaining time instead of the duration of a song.",
       "localizations" : {
@@ -28508,6 +30269,21 @@
         }
       }
     },
+    "Show the buddy" : {
+
+    },
+    "Show the cover through the bars" : {
+
+    },
+    "Show the what's-new tour" : {
+
+    },
+    "Show transfers in the notch" : {
+
+    },
+    "Show when a device connects" : {
+
+    },
     "Shows a smaller opened notch with just the music player — no tabs, calendar or mirror." : {
       "localizations" : {
         "de" : {
@@ -28554,6 +30330,9 @@
         }
       }
     },
+    "Shows what is playing on your Apple Watch and lets it play, pause and skip. The Mac shares this only on your local network, and only with a watch that sends the pairing code below." : {
+
+    },
     "Shuffle" : {
       "localizations" : {
         "fr" : {
@@ -28594,6 +30373,15 @@
         }
       }
     },
+    "Signal limit" : {
+
+    },
+    "Siri, Spotlight and Shortcuts" : {
+
+    },
+    "Sit back, drop your shoulders, and stretch." : {
+
+    },
     "Sizing" : {
       "localizations" : {
         "en" : {
@@ -28633,6 +30421,18 @@
           }
         }
       }
+    },
+    "Skip" : {
+
+    },
+    "Skips anything a password manager marks as secret. Right-click a card to pin it or clean it up. History is kept in memory unless you turn on remembering, which seals it with a key from your Keychain. Quick paste types ⌘V for you once macOS lets Boring Notch control the computer (Accessibility); until then it only copies." : {
+
+    },
+    "Sleep timer" : {
+
+    },
+    "Slide carousel" : {
+
     },
     "Slider color" : {
       "localizations" : {
@@ -29028,6 +30828,15 @@
         }
       }
     },
+    "Soft" : {
+
+    },
+    "Soft sound when the drop lands" : {
+
+    },
+    "Soft sounds for open, close, drop, copy and device connect." : {
+
+    },
     "Software updates" : {
       "localizations" : {
         "cs" : {
@@ -29146,8 +30955,31 @@
         }
       }
     },
+    "Song-change toast" : {
+
+    },
+    "Sort finished downloads into folders" : {
+
+    },
+    "Sound" : {
+
+    },
+    "Sound effects" : {
+
+    },
+    "Sound moved to %@" : {
+
+    },
+    "Sound Output" : {
+
+    },
+    "Sound pack" : {
+
+    },
+    "Sparks" : {
+
+    },
     "Speed" : {
-      "extractionState" : "stale",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -29276,6 +31108,12 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "Springier open and close, and magnetic shelf items." : {
+
+    },
+    "Sprout" : {
+
     },
     "Square" : {
       "localizations" : {
@@ -29464,6 +31302,54 @@
           }
         }
       }
+    },
+    "Standard" : {
+
+    },
+    "Starting…" : {
+
+    },
+    "Status" : {
+
+    },
+    "Strength" : {
+
+    },
+    "Style" : {
+
+    },
+    "Subtle" : {
+
+    },
+    "Subtle trackpad taps when the notch opens, a track changes or a file lands." : {
+
+    },
+    "Subtle uses the lightest tap. Firm uses a stronger one for opening, dropping and arriving items." : {
+
+    },
+    "Swaps the open notch for a smaller player with no tabs, calendar or mirror." : {
+
+    },
+    "Swipe a dropped notification up to dismiss it, or click it to jump to the app that sent it. Hovering keeps it on screen." : {
+
+    },
+    "Switched off in settings." : {
+
+    },
+    "Sync with Apple Reminders" : {
+
+    },
+    "Synced lyrics appear between the bars. Songs without timed lyrics keep the full visualizer." : {
+
+    },
+    "Synced lyrics between the bars, filled word by word and kept offline." : {
+
+    },
+    "Syncing daily tasks with Reminders" : {
+
+    },
+    "Syncing with the “Boring Notch” list in Reminders." : {
+
     },
     "System" : {
       "localizations" : {
@@ -29654,6 +31540,9 @@
         }
       }
     },
+    "System notifications drop out of the notch as a water drop." : {
+
+    },
     "System Setting" : {
       "comment" : "Week starts on: follow the macOS system setting",
       "localizations" : {
@@ -29731,6 +31620,60 @@
         }
       }
     },
+    "Tabs" : {
+
+    },
+    "Tabs whose feature is switched off don't appear. If the tab you open on isn't available, Home is used." : {
+
+    },
+    "Tap a device banner to choose the sound output. You'll get a heads-up at 20% and 10% battery, a chime that fits the device, and each output can remember its own volume." : {
+
+    },
+    "Tap to write today's tasks" : {
+
+    },
+    "Task" : {
+
+    },
+    "Tasks" : {
+
+    },
+    "Tasks appear in a “Boring Notch” list, so they also show on your iPhone. Completing one on either side updates the other." : {
+
+    },
+    "Tasks Left" : {
+
+    },
+    "Tasks Left Today" : {
+
+    },
+    "Tasks today" : {
+
+    },
+    "Tells you how many tasks are still open today." : {
+
+    },
+    "Text from image" : {
+
+    },
+    "That task is no longer on your list." : {
+
+    },
+    "That's too long for a QR code" : {
+
+    },
+    "The “Copy path” zone now keeps going after the drop: copy a Markdown link, AirDrop it, zip it, or move it to a folder." : {
+
+    },
+    "The ambient glow along the top of the screen now falls off smoothly on every side, in any colour. Fast songs make it livelier, drops flare it, and a notification gives it a quick flash." : {
+
+    },
+    "The artwork dissolves into the next track's instead of swapping." : {
+
+    },
+    "The artwork drops out of the notch when a new song starts." : {
+
+    },
     "The background helper crashed or was closed by macOS. It restarts automatically on the next OSD event." : {
       "localizations" : {
         "fr" : {
@@ -29770,6 +31713,57 @@
           }
         }
       }
+    },
+    "The blurred album art fills the bars, so the visualizer looks like a slice of the cover." : {
+
+    },
+    "The chosen device isn't connected." : {
+
+    },
+    "The Copy path zone now grows over the shelf and labels every action. Convert images (HEIC to JPEG, resize), merge PDFs, and press Undo if you move or convert something by mistake." : {
+
+    },
+    "The five buttons go back to their default order." : {
+
+    },
+    "The hue sways with loudness and shifts on the beat." : {
+
+    },
+    "The mirror" : {
+
+    },
+    "The notch opens by itself when you drag a file toward it." : {
+
+    },
+    "The notch swells slightly on strong beats." : {
+
+    },
+    "The report lists versions and which checks pass. It contains no names, files, clipboard contents or addresses, so it is safe to paste into a bug report." : {
+
+    },
+    "The top one is shown first in the closed notch. Swipe sideways on the notch to reach the others." : {
+
+    },
+    "The visualizer needs real-time audio capture (also in Media). Requires audio capture permission." : {
+
+    },
+    "The Watch app is a separate target (BoringNotchWatch) that you build and install with Xcode. Entering a wrong code five times locks pairing for five minutes. A new code disconnects every watch." : {
+
+    },
+    "Things you copy show up here" : {
+
+    },
+    "This player doesn't share its queue.\nIt works with Apple Music." : {
+
+    },
+    "This week" : {
+
+    },
+    "Time Machine backup" : {
+
+    },
+    "Time Machine backups" : {
+
     },
     "Time to Full Charge: %@" : {
       "localizations" : {
@@ -30161,6 +32155,21 @@
         }
       }
     },
+    "Tint with the app's colour" : {
+
+    },
+    "Title" : {
+
+    },
+    "Title Case" : {
+
+    },
+    "today" : {
+
+    },
+    "Today" : {
+
+    },
     "Toggle Notch Open:" : {
       "localizations" : {
         "cs" : {
@@ -30397,6 +32406,54 @@
         }
       }
     },
+    "tomorrow" : {
+
+    },
+    "Tomorrow" : {
+
+    },
+    "Tour" : {
+
+    },
+    "Track changes" : {
+
+    },
+    "Track cross-fade" : {
+
+    },
+    "Track with %@" : {
+
+    },
+    "Transfers" : {
+
+    },
+    "Try" : {
+
+    },
+    "Try again" : {
+
+    },
+    "Try each event" : {
+
+    },
+    "Try it" : {
+
+    },
+    "Try plays the haptic at your strength and the sound if sounds are on. The switch silences just that event's sound." : {
+
+    },
+    "Turn Low Power Mode off" : {
+
+    },
+    "Turn Low Power Mode on" : {
+
+    },
+    "Turn Low Power Mode on or off from the power banner." : {
+
+    },
+    "Turn on real-time audio" : {
+
+    },
     "Two-finger swipe up on notch to close, two-finger swipe down on notch to open when **Open notch on hover** option is disabled" : {
       "localizations" : {
         "cs" : {
@@ -30514,6 +32571,18 @@
           }
         }
       }
+    },
+    "Typewriter" : {
+
+    },
+    "Undo" : {
+
+    },
+    "Undone" : {
+
+    },
+    "Unfinished from before" : {
+
     },
     "Uninstall" : {
       "extractionState" : "stale",
@@ -30858,6 +32927,9 @@
         }
       }
     },
+    "Unpin" : {
+
+    },
     "Unplugged" : {
       "localizations" : {
         "fr" : {
@@ -30879,6 +32951,18 @@
           }
         }
       }
+    },
+    "Until" : {
+
+    },
+    "Up next" : {
+
+    },
+    "Upcoming events and reminders in the open notch." : {
+
+    },
+    "Upcoming events in the open notch" : {
+
     },
     "Update channel" : {
       "comment" : "Software updates channel picker label",
@@ -31033,6 +33117,15 @@
         }
       }
     },
+    "Uploads (iCloud Drive…)" : {
+
+    },
+    "UPPERCASE" : {
+
+    },
+    "Use" : {
+
+    },
     "Use accent color" : {
       "localizations" : {
         "cs" : {
@@ -31132,6 +33225,9 @@
           }
         }
       }
+    },
+    "Use album art colours" : {
+
     },
     "Use inline style" : {
       "localizations" : {
@@ -31419,6 +33515,9 @@
           }
         }
       }
+    },
+    "Uses the sounds built into macOS, so nothing extra is installed. They follow the volume you set here, not the system volume slider's keyboard feedback." : {
+
     },
     "Using %@ instead" : {
       "comment" : "Now Playing setup failure notice. The placeholder is the fallback music source name.",
@@ -31833,6 +33932,9 @@
         }
       }
     },
+    "Verification codes" : {
+
+    },
     "Version" : {
       "localizations" : {
         "cs" : {
@@ -32069,6 +34171,9 @@
         }
       }
     },
+    "Video and podcast awareness" : {
+
+    },
     "View on GitHub: pear-devs/pear-desktop" : {
       "localizations" : {
         "de" : {
@@ -32257,6 +34362,9 @@
         }
       }
     },
+    "Visualizer" : {
+
+    },
     "Volume" : {
       "localizations" : {
         "de" : {
@@ -32332,6 +34440,12 @@
           }
         }
       }
+    },
+    "Volume and brightness HUD" : {
+
+    },
+    "Volume changes from AirPods gestures or other apps show here. With this on, macOS's own overlay is closed right after it appears (this quits the system's OSDUIHelper, which restarts by itself), so it may flash for a moment." : {
+
     },
     "Volume Source" : {
       "localizations" : {
@@ -32414,6 +34528,18 @@
           }
         }
       }
+    },
+    "Waiting for a watch" : {
+
+    },
+    "Warn at 20% and 10% battery, and when fully charged" : {
+
+    },
+    "Water-drop animation" : {
+
+    },
+    "Wave" : {
+
     },
     "Week starts on" : {
       "comment" : "Calendar setting: which weekday the week strip starts on",
@@ -32675,6 +34801,42 @@
         }
       }
     },
+    "Welcome back" : {
+
+    },
+    "What do you need to do?" : {
+
+    },
+    "What do you want to get done?" : {
+
+    },
+    "What holding Option (⌥) does while pressing volume or brightness keys. “Finer steps” makes each press a quarter as big." : {
+
+    },
+    "What's new" : {
+
+    },
+    "When a Focus is on" : {
+
+    },
+    "When a new song starts, its artwork drops out of the notch with the title, then folds back in." : {
+
+    },
+    "When a new song starts, its artwork drops out of the notch with the title, then folds back in. Replaces the small peek." : {
+
+    },
+    "When the notch drops a note" : {
+
+    },
+    "When things happen together" : {
+
+    },
+    "Whenever Dark Mode is on" : {
+
+    },
+    "Which task did you finish?" : {
+
+    },
     "White" : {
       "comment" : "Slider color option: white",
       "localizations" : {
@@ -32758,6 +34920,9 @@
         }
       }
     },
+    "Wind swoosh (Jett-style)" : {
+
+    },
     "Window" : {
       "localizations" : {
         "en" : {
@@ -32797,6 +34962,31 @@
           }
         }
       }
+    },
+    "With a schedule, the dimming eases in and out over half an hour instead of switching." : {
+
+    },
+    "With auto style on, music can also get rings, aurora, sparks, radial, mirror, LED, oscilloscope or heartbeat styles, chosen to suit the track. Off keeps auto to bars, dots, wave and liquid." : {
+
+    },
+    "Work" : {
+
+    },
+    "works ~%lld h %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "works ~%1$lld h %2$lld min"
+          }
+        }
+      }
+    },
+    "works ~%lld min" : {
+
+    },
+    "Works with devices that stay connected to this Mac over Bluetooth, like AirPods or a headset. An iPhone or Apple Watch usually isn't connected that way, and macOS doesn't let apps measure their distance, so they can't be used. A device that disconnects counts as away." : {
+
     },
     "Works with most media apps, including browsers, to detect what's playing. Note: This may be removed in a future macOS version." : {
       "comment" : "Onboarding description of the universal macOS Now Playing music source.",
@@ -32850,6 +35040,9 @@
           }
         }
       }
+    },
+    "Write your tasks in the Tasks tab of the open notch. At the times below the notch drops a note; tap it to plan or review." : {
+
     },
     "You can now enjoy the app. If you want to tweak things further, you can always visit the settings." : {
       "localizations" : {
@@ -33125,6 +35318,9 @@
         }
       }
     },
+    "Your eyes thank you." : {
+
+    },
     "Your macOS system accent color" : {
       "localizations" : {
         "de" : {
@@ -33236,6 +35432,15 @@
           }
         }
       }
+    },
+    "Your Music library is empty." : {
+
+    },
+    "Your next song" : {
+
+    },
+    "Your phone number or Apple ID email" : {
+
     },
     "Your reminders data is only used to show your reminders and is never shared." : {
       "localizations" : {
@@ -33389,6 +35594,9 @@
           }
         }
       }
+    },
+    "z" : {
+
     }
   },
   "version" : "1.1"

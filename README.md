@@ -111,6 +111,31 @@ brew install --cask TheBoredTeam/boring-notch/boring-notch
 - Use the controls to manage your music like a rockstar.
 - Click the star in your menu bar to customize your notch to your heart's content.
 
+## ✨ What's new in this fork
+
+Most of these are switches under **Settings → Features**: a short recommended set is on by default and the rest are opt-in. The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+- **Layout and search**: reorder modules and tabs, save presets, search files, clipboard, lyrics and commands in one place, and pin anything.
+- **Feel**: haptics, sound packs and fluid motion, each with a Try button. Reduce motion, reduce transparency and increase contrast apply to the notch only.
+- **Music**: eight more visualizer styles, cross-fade between tracks, video and podcast skip buttons with time left, and lyrics you can download ahead of time.
+- **Files and clipboard**: action chips for copied phone numbers, addresses, parcels and dates; compress images and strip location; Quick Look on downloads.
+- **Extras** (Settings → Extras): Low Power Mode toggle, night dimming, eye-break reminders, QR codes, a message to your own iPhone, privacy blur when a Bluetooth device you carry walks away, and an Apple Watch remote.
+- **Diagnostics**: shows which permissions and helpers are missing and links to the right System Settings pane.
+
+### Limits worth knowing
+
+- **Low Power Mode** can only be changed by an administrator, so macOS asks for your password each time.
+- **Night mode** uses a schedule or Dark Mode. Apps cannot read the Mac's ambient light sensor.
+- **Proximity privacy** works with devices that stay connected to the Mac over Bluetooth, such as AirPods. It cannot track an iPhone or an Apple Watch.
+- **QR reading** works on an image you copied (take a screenshot to the clipboard with ⌃⌘⇧4) because reading the live screen would need Screen Recording permission.
+- **Video awareness** adds skip buttons and time left. macOS does not share chapters or skip-intro markers.
+- **Lyrics download** covers the first 500 songs of your Apple Music library.
+- **Message to yourself** sends through the Messages app, so macOS asks once to let the helper control it.
+
+### Apple Watch app
+
+The Watch app is the `BoringNotchWatch` target. Turn on **Settings → Extras → Apple Watch** on the Mac, then build and run the target on your watch from Xcode (it is not signed for distribution) and enter the pairing code shown in Settings. The Mac and the watch must be on the same network. The Mac only shares what is playing with a watch that has sent the code, and five wrong codes lock pairing for five minutes.
+
 ## 📋 Roadmap
 - [x] Playback live activity 🎧
 - [x] Calendar integration 📆
@@ -123,7 +148,7 @@ brew install --cask TheBoredTeam/boring-notch/boring-notch
 - [x] System OSD replacements (volume, brightness, backlight) 🎚️💡⌨️
 - [ ] Bluetooth Live Activity (connect/disconnect for bluetooth devices) 
 - [ ] Weather integration ⛅️
-- [ ] Customizable Layout options 🛠️
+- [x] Customizable Layout options 🛠️
 - [ ] Lock Screen Widgets 🔒
 - [ ] Extension system 🧩
 - [ ] Notifications (under consideration) 🔔

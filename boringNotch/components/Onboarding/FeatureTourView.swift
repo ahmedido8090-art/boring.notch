@@ -15,7 +15,7 @@ enum FeatureTour {
     /// Bump when new tour pages are added so existing users see them once.
     /// Each page records the version that introduced it (`since`), so an update
     /// shows only what is new.
-    static let version = 3
+    static let version = 4
 }
 
 private struct TourPage: Identifiable {
@@ -109,6 +109,18 @@ struct FeatureTourView: View {
                      title: "A visualizer that feels the music",
                      text: "It learns the tempo and keeps the rhythm, flashes on drops, can pick its own style for each song, and fills lyrics word by word. Add a soft screen-edge glow if you like. It eases off by itself on battery.",
                      tryTitle: nil, tryAction: nil, since: 2),
+            TourPage(id: "layout4", symbol: "rectangle.3.group", tint: .blue,
+                     title: "Make the notch yours",
+                     text: "Reorder the music, calendar and mirror modules and the tabs, save presets, and pin the things you reach for. Search finds files, clipboard, lyrics and commands in one place: type @ to pick a source, # for tags, > for commands.",
+                     tryTitle: nil, tryAction: nil, since: 4),
+            TourPage(id: "feel4", symbol: "hand.tap.fill", tint: .teal,
+                     title: "It feels like something",
+                     text: "Soft haptics and quiet sounds when the notch opens, a file lands or something is copied, and springy, fluid motion. Eight more visualizer styles, and the cover now cross-fades between tracks. Every feature has a switch under Features, with a short recommended set on by default.",
+                     tryTitle: nil, tryAction: nil, since: 4),
+            TourPage(id: "extras4", symbol: "sparkles.rectangle.stack.fill", tint: .mint,
+                     title: "Little extras, all optional",
+                     text: "Eye-break reminders, QR codes, a message to your own iPhone, night dimming, hiding private content when your AirPods walk away, and a Watch remote for what's playing. Diagnostics shows which permissions are missing and takes you to fix them.",
+                     tryTitle: "Try an eye break", tryAction: { EyeBreakManager.shared.preview() }, since: 4),
         ]
     }
 
