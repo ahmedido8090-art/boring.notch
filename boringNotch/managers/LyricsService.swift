@@ -16,15 +16,17 @@ final class LyricsService: ObservableObject {
     @Published var currentLyrics: String = ""
     @Published var isFetchingLyrics: Bool = false
     @Published var syncedLyrics: [(time: Double, text: String)] = []
+    /// Per-word timing for lines whose source carried it, keyed by the line's start time.
+    @Published private(set) var lineWords: [Double: [WordTiming]] = [:]
 
     // Cache to avoid redundant fetches; NSCache evicts under memory pressure
     // instead of growing for the whole session.
     private final class LyricsEntry {
         let plain: String
-        let synced: [(time: Double, text: String)]
-        init(plain: String, synced: [(time: Double, text: String)]) {
+        let lines: [LyricLine]
+        init(plain: String, lines: [LyricLine]) {
             self.plain = plain
-            self.synced = synced
+            self.lines = lines
         }
     }
     private let lyricsCache = NSCache<NSString, LyricsEntry>()
@@ -49,15 +51,20 @@ final class LyricsService: ObservableObject {
         // Check cache first
         let cacheKey = cacheKey(title: title, artist: artist)
         if let cached = lyricsCache.object(forKey: cacheKey as NSString) {
-            currentLyrics = cached.plain
-            syncedLyrics = cached.synced
+            apply(plain: cached.plain, lines: cached.lines)
+            isFetchingLyrics = false
+            return
+        }
+        // Played before (maybe in an earlier session): no network needed.
+        if let stored = LyricsDiskCache.load(key: cacheKey) {
+            lyricsCache.setObject(LyricsEntry(plain: stored.plain, lines: stored.lines), forKey: cacheKey as NSString)
+            apply(plain: stored.plain, lines: stored.lines)
             isFetchingLyrics = false
             return
         }
 
         isFetchingLyrics = true
-        currentLyrics = ""
-        syncedLyrics = []
+        apply(plain: "", lines: [])
 
         let task = Task { [weak self] in
             guard let self = self else { return }
@@ -67,10 +74,9 @@ final class LyricsService: ObservableObject {
                 if let lyrics = await self.fetchAppleMusicLyrics() {
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
-                        self.currentLyrics = lyrics
-                        self.syncedLyrics = []
+                        self.apply(plain: lyrics, lines: [])
                         self.isFetchingLyrics = false
-                        self.lyricsCache.setObject(LyricsEntry(plain: lyrics, synced: []), forKey: cacheKey as NSString)
+                        self.lyricsCache.setObject(LyricsEntry(plain: lyrics, lines: []), forKey: cacheKey as NSString)
                     }
                     return
                 }
@@ -82,11 +88,11 @@ final class LyricsService: ObservableObject {
 
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                self.currentLyrics = webResult.plain
-                self.syncedLyrics = webResult.synced
+                self.apply(plain: webResult.plain, lines: webResult.lines)
                 self.isFetchingLyrics = false
                 if !webResult.plain.isEmpty {
-                    self.lyricsCache.setObject(LyricsEntry(plain: webResult.plain, synced: webResult.synced), forKey: cacheKey as NSString)
+                    self.lyricsCache.setObject(LyricsEntry(plain: webResult.plain, lines: webResult.lines), forKey: cacheKey as NSString)
+                    LyricsDiskCache.save(CachedLyrics(plain: webResult.plain, lines: webResult.lines), key: cacheKey)
                 }
             }
         }
@@ -99,9 +105,14 @@ final class LyricsService: ObservableObject {
     func clearLyrics() {
         currentFetchTask?.cancel()
         currentFetchTask = nil
-        currentLyrics = ""
-        syncedLyrics = []
+        apply(plain: "", lines: [])
         isFetchingLyrics = false
+    }
+
+    private func apply(plain: String, lines: [LyricLine]) {
+        currentLyrics = plain
+        syncedLyrics = lines.map { ($0.time, $0.text) }
+        lineWords = Dictionary(lines.compactMap { line in line.words.map { (line.time, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Returns the lyric line at the given elapsed time for synced lyrics.
@@ -177,7 +188,7 @@ final class LyricsService: ObservableObject {
         return nil
     }
 
-    private func fetchLyricsFromWeb(title: String, artist: String, duration: Double) async -> (plain: String, synced: [(time: Double, text: String)]) {
+    private func fetchLyricsFromWeb(title: String, artist: String, duration: Double) async -> (plain: String, lines: [LyricLine]) {
         let cleanTitle = normalizedQuery(title)
         let cleanArtist = normalizedQuery(artist)
 
@@ -220,7 +231,7 @@ final class LyricsService: ObservableObject {
 
                     if !plain.isEmpty || !synced.isEmpty {
                         let resolvedPlain = plain.isEmpty ? synced : plain
-                        let parsedSynced = synced.isEmpty ? [] : parseLRC(synced)
+                        let parsedSynced = synced.isEmpty ? [] : LRCParser.parse(synced)
                         return (resolvedPlain, parsedSynced)
                     }
                 }
@@ -298,43 +309,6 @@ final class LyricsService: ObservableObject {
         }
 
         return bestResult ?? results.first
-    }
-
-    // MARK: - Synced lyrics helpers
-
-    private func parseLRC(_ lrc: String) -> [(time: Double, text: String)] {
-        var result: [(Double, String)] = []
-        let pattern = #"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-
-        for lineSub in lrc.split(separator: "\n") {
-            let line = String(lineSub)
-            let nsLine = line as NSString
-
-            guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else {
-                continue
-            }
-
-            let minStr = nsLine.substring(with: match.range(at: 1))
-            let secStr = nsLine.substring(with: match.range(at: 2))
-            let msRange = match.range(at: 3)
-            let msStr = msRange.location != NSNotFound ? nsLine.substring(with: msRange) : "0"
-
-            let minutes = Double(minStr) ?? 0
-            let seconds = Double(secStr) ?? 0
-            // Handle both centiseconds (2 digits) and milliseconds (3 digits)
-            let msValue = Double(msStr) ?? 0
-            let msDivisor = msStr.count == 3 ? 1000.0 : 100.0
-            let time = minutes * 60 + seconds + msValue / msDivisor
-
-            let textStart = match.range.location + match.range.length
-            let text = nsLine.substring(from: textStart).trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty {
-                result.append((time, text))
-            }
-        }
-
-        return result.sorted { $0.0 < $1.0 }
     }
 
     private func normalizedQuery(_ string: String) -> String {

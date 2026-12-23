@@ -228,6 +228,8 @@ final class MediaKeyInterceptor {
         case .showOSD:
             showOSD(for: keyType, command: command)
             return true
+        case .fineSteps:
+            return false   // not an alternative action: ⌥ just makes the normal press smaller
         case .none:
             return true
         }
@@ -282,7 +284,8 @@ final class MediaKeyInterceptor {
     }
 
     private func handleKeyPress(keyType: NXKeyType, option: Bool, shift: Bool, command: Bool) {
-        let stepDivisor: Float = (option && shift) ? 4.0 : 1.0
+        let fine = option && (shift || Defaults[.optionKeyAction] == .fineSteps)
+        let stepDivisor: Float = fine ? 4.0 : 1.0
 
         switch keyType {
         case .soundUp:

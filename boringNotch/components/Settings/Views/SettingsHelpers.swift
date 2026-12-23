@@ -50,3 +50,33 @@ func HelpText(_ text: LocalizedStringKey) -> some View {
         .font(.caption)
         .foregroundStyle(.secondary)
 }
+
+/// A setting's title with its explanation tucked behind an info button, so pages read as a
+/// short list of switches instead of paragraphs.
+struct SettingLabel: View {
+    let title: LocalizedStringKey
+    let info: LocalizedStringKey
+    @State private var showing = false
+
+    init(_ title: LocalizedStringKey, info: LocalizedStringKey) {
+        self.title = title
+        self.info = info
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Button { showing.toggle() } label: {
+                Image(systemName: "info.circle").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(info)
+            .popover(isPresented: $showing, arrowEdge: .bottom) {
+                Text(info)
+                    .font(.callout)
+                    .frame(width: 260, alignment: .leading)
+                    .padding(12)
+            }
+        }
+    }
+}

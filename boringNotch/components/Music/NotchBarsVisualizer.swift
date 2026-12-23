@@ -67,6 +67,15 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerAlbumColors) var albumColors
     @Default(.notchVisualizerColorMotion) var colorMotion
     @Default(.notchVisualizerStyle) var style
+    @Default(.notchVisualizerTempoPulse) var tempoPulse
+    @Default(.notchVisualizerDropBurst) var dropBurst
+    @Default(.notchVisualizerAutoStyle) var autoStyle
+    @Default(.notchVisualizerArtBars) var artBars
+    @Default(.notchVisualizerCoverGlow) var coverGlow
+    @Default(.notchVisualizerPerAppStyle) var perAppStyle
+    @Default(.notchVisualizerAppStyles) var appStyles
+    @Default(.notchVisualizerIdleMotion) var idleMotion
+    @ObservedObject private var performance = PerformanceGovernor.shared
     @Default(.notchVisualizerSensitivity) var sensitivity
     @Default(.notchVisualizerMirrored) var mirrored
     @Default(.notchVisualizerPeakCaps) var peakCaps
@@ -91,7 +100,7 @@ struct NotchBarsVisualizer: View {
         let primary: NSColor? = albumColors ? (musicManager.vibrantColor ?? musicManager.avgColor) : nil
         let secondary: NSColor? = albumColors ? musicManager.vibrantSecondaryColor : nil
         GeometryReader { geometry in
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            TimelineView(.animation(minimumInterval: performance.frameInterval)) { timeline in
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let lyric = lyricsInGap && !lyrics.syncedLyrics.isEmpty
                     ? GapLyric.current(at: timeline.date, musicManager: musicManager, lyrics: lyrics)
@@ -113,16 +122,31 @@ struct NotchBarsVisualizer: View {
                             mirrored: mirrored,
                             beatEnabled: beatPulse,
                             gapHalfFraction: Float(gap / max(1, size.width)),
-                            colorMotion: colorMotion
+                            colorMotion: colorMotion,
+                            tempoPulse: tempoPulse && beatPulse,
+                            dropBurst: dropBurst && beatPulse,
+                            autoStyle: autoStyle,
+                            idleMotion: idleMotion && !performance.saving
                         )
                         let palette = VisualizerPalette(
                             primary: primary, secondary: secondary, hueShift: CGFloat(frame.hueShift), beat: frame.beat)
+                        let cover = albumColors ? engine.artwork.update(musicManager.artworkProfile, now: now) : nil
+                        let mood = cover?.intensity ?? 1
+                        let barColors: [Color]? = cover.map { profile in
+                            let flash = Double(frame.beat) * 0.3 * mood + Double(frame.drop) * 0.55
+                            return VisualizerColoring.barColors(
+                                profile: profile, count: count, mirrored: mirrored,
+                                hueShift: Double(frame.hueShift), flash: min(flash, 0.85)
+                            ).map { Color(red: $0.r, green: $0.g, blue: $0.b) }
+                        }
                         if breathing {
                             // Follow the notch's swelling bottom edge so the bars stay attached.
                             context.translateBy(
                                 x: 0, y: CGFloat(NotchPulse.shared.breath) * NotchBreathing<Rectangle>.maxBottomGrowth)
                         }
-                        draw(frame, palette: palette, count: count, in: &context, size: size)
+                        draw(frame, style: engine.activeStyle(manual: chosenStyle, auto: autoStyle), palette: palette, count: count,
+                             cover: cover, barColors: barColors,
+                             soft: albumColors ? musicManager.artworkSoft : nil, in: &context, size: size)
                     }
                     GapLyricView(
                         lyric: lyric,
@@ -143,15 +167,27 @@ struct NotchBarsVisualizer: View {
         .frame(height: Self.totalHeight)
     }
 
+    /// The style for the app that's playing, when "remember per app" is on and one was picked for it.
+    private var chosenStyle: NotchVisualizerStyle {
+        guard perAppStyle, let bundle = musicManager.bundleIdentifier,
+              let raw = appStyles[bundle], let remembered = NotchVisualizerStyle(rawValue: raw) else { return style }
+        return remembered
+    }
+
     // MARK: - Drawing
 
     private func draw(
-        _ frame: VisualizerFrame, palette: VisualizerPalette, count: Int,
+        _ frame: VisualizerFrame, style: NotchVisualizerStyle, palette: VisualizerPalette, count: Int,
+        cover: ArtworkProfile?, barColors: [Color]?, soft: NSImage?,
         in context: inout GraphicsContext, size: CGSize
     ) {
         let used = CGFloat(count) * barWidth + CGFloat(count - 1) * spacing
         let originX = (size.width - used) / 2
-        let stretch = 1 + beatStretch * CGFloat(frame.beat)
+        // A dark, muted cover calms the motion and glow; a bright, vivid one pushes them.
+        let mood = CGFloat(cover?.intensity ?? 1)
+        let stretch = 1 + beatStretch * mood * CGFloat(frame.beat) + 0.2 * mood * CGFloat(frame.drop)
+        // Hard-edged covers get squarer bars; everything else keeps the round tips.
+        let tipRadius: CGFloat = cover?.texture == .sharp ? 0.6 : barWidth / 2
         func x(_ index: Int) -> CGFloat { originX + CGFloat(index) * (barWidth + spacing) }
         func height(_ level: Float) -> CGFloat {
             min(size.height, (minHeight + (Self.fullHeight - minHeight) * CGFloat(level)) * stretch)
@@ -163,7 +199,7 @@ struct NotchBarsVisualizer: View {
             for i in 0..<count where frame.visible[i] {
                 let rect = CGRect(x: x(i), y: 0, width: barWidth, height: height(frame.levels[i]))
                 shape.addPath(
-                    UnevenRoundedRectangle(bottomLeadingRadius: barWidth / 2, bottomTrailingRadius: barWidth / 2)
+                    UnevenRoundedRectangle(bottomLeadingRadius: tipRadius, bottomTrailingRadius: tipRadius)
                         .path(in: rect))
             }
         case .dots:
@@ -191,11 +227,20 @@ struct NotchBarsVisualizer: View {
         // Fades out as the device volume goes down, so volume changes are visible at a glance.
         context.opacity = 0.45 + 0.55 * Double(frame.gain)
         // Low frequencies take the primary album colour, high ones the secondary.
-        let colors = mirrored
-            ? [palette.secondary, palette.primary, palette.secondary]
-            : [palette.primary, palette.secondary]
+        let gradient: Gradient
+        if let barColors, barColors.count > 1 {
+            // One stop per bar: each wears the colour of the cover above it.
+            gradient = Gradient(stops: barColors.enumerated().map {
+                .init(color: $0.element, location: CGFloat($0.offset) / CGFloat(barColors.count - 1))
+            })
+        } else {
+            let colors = mirrored
+                ? [palette.secondary, palette.primary, palette.secondary]
+                : [palette.primary, palette.secondary]
+            gradient = Gradient(colors: colors)
+        }
         let shading = GraphicsContext.Shading.linearGradient(
-            Gradient(colors: colors),
+            gradient,
             startPoint: CGPoint(x: originX, y: 0),
             endPoint: CGPoint(x: originX + used, y: 0)
         )
@@ -206,11 +251,24 @@ struct NotchBarsVisualizer: View {
             endPoint: CGPoint(x: 0, y: Self.fullHeight)
         )
 
+        // The cover glowing faintly behind the bars, brighter on the beat.
+        if coverGlow, let soft {
+            var backdrop = context
+            backdrop.opacity = 0.14 + 0.3 * Double(frame.beat)
+            backdrop.addFilter(.blur(radius: 5))
+            backdrop.clipToLayer { mask in
+                mask.fill(
+                    Path(CGRect(x: originX, y: -2, width: used, height: size.height)),
+                    with: .linearGradient(Gradient(colors: [.black, .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.9)))
+            }
+            backdrop.draw(backdrop.resolve(Image(nsImage: soft)), in: CGRect(x: originX, y: -2, width: used, height: size.height * 1.1))
+        }
+
         // Soft glow underneath makes the colour read even over busy wallpapers.
         context.drawLayer { glow in
-            glow.addFilter(.blur(radius: 3))
-            glow.opacity = 0.55 + 0.35 * Double(frame.beat)
-            glow.fill(shape, with: .color(palette.glow))
+            glow.addFilter(.blur(radius: cover?.texture == .painterly ? 4 : 3))
+            glow.opacity = min(1, (0.55 + 0.35 * Double(frame.beat)) * Double(mood))
+            if barColors != nil { glow.fill(shape, with: shading) } else { glow.fill(shape, with: .color(palette.glow)) }
         }
 
         if style == .wave {
@@ -239,10 +297,33 @@ struct NotchBarsVisualizer: View {
             liquid.blendMode = .plusLighter
             liquid.fill(bounds, with: highlight)
         } else {
-            context.fill(shape, with: shading)
+            if artBars, let soft {
+                // The blurred cover shows through the bars, kept vivid so it reads on black.
+                var art = context
+                art.clip(to: shape)
+                art.addFilter(.saturation(1.35))
+                art.addFilter(.brightness(0.12))
+                art.draw(art.resolve(Image(nsImage: soft)), in: CGRect(x: originX, y: 0, width: used, height: size.height))
+                var tint = context
+                tint.opacity *= 0.25
+                tint.fill(shape, with: shading)
+            } else {
+                context.fill(shape, with: shading)
+            }
             var lit = context
             lit.blendMode = .plusLighter
             lit.fill(shape, with: highlight)
+            if cover?.texture == .grainy {
+                // A fixed, uneven dimming per bar reads as the cover's grain.
+                var grain = Path()
+                for i in 0..<count where frame.visible[i] && i % 3 == 1 {
+                    grain.addRect(CGRect(x: x(i), y: 0, width: barWidth, height: size.height))
+                }
+                var speckle = context
+                speckle.blendMode = .destinationOut
+                speckle.clip(to: shape)
+                speckle.fill(grain, with: .color(.black.opacity(0.22)))
+            }
         }
 
         if peakCaps && style != .wave {
@@ -390,6 +471,8 @@ private struct VisualizerFrame {
     var gain: Float
     /// Palette hue offset (fraction of the colour wheel) that drifts with the music.
     var hueShift: Float
+    /// 0…1, spikes when a drop lands and fades over about a second.
+    var drop: Float
 }
 
 /// Beat signal shared with the notch so it can "breathe". Written by the visualizer each
@@ -400,6 +483,12 @@ final class NotchPulse: @unchecked Sendable {
     var breath: Float = 0
     /// Set when a notification drop lands; the engine turns it into one extra beat.
     var kickPending = false
+    /// Detected tempo in bpm (0 = unknown), for the edge glow's mood.
+    var bpm: Float = 0
+    /// 0…1, spikes when a drop lands.
+    var drop: Float = 0
+    /// When the last notification landed; the edge glow flashes briefly after it.
+    var notificationFlashAt = Date.distantPast
 }
 
 /// Gently grows the notch on strong beats while the visualizer is showing.
@@ -420,7 +509,7 @@ struct NotchBreathing<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content.background(alignment: .top) {
             if active {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+                TimelineView(.animation(minimumInterval: PerformanceGovernor.shared.frameInterval)) { _ in
                     let b = CGFloat(NotchPulse.shared.breath)
                     shape
                         .fill(.black)
@@ -466,6 +555,20 @@ private final class VisualizerEngine {
     private var colorPhase: Double = 0
     private var colorPhaseTarget: Double = 0
     private var breath: Float = 0
+    var artwork = ArtworkTransition()
+    private var tempo = TempoTracker()
+    private var drops = DropDetector()
+    private var mood = MoodAnalyzer()
+    private var styleSelector = StyleSelector()
+    private var dropLevel: Float = 0
+    private var lastAudioTime: Double = 0
+    private var moodSamples = 0
+    private var idleAmount = 0.0
+
+    /// The style to draw: the user's pick, or (with auto style on) what the music suggests.
+    func activeStyle(manual: NotchVisualizerStyle, auto: Bool) -> NotchVisualizerStyle {
+        auto ? (styleSelector.current ?? manual) : manual
+    }
 
     /// Eases the lyric gap open/closed (~250 ms) so the bars part smoothly.
     func stepGap(now: Double, target: CGFloat) -> CGFloat {
@@ -479,7 +582,8 @@ private final class VisualizerEngine {
     func step(
         now: Double, bandsDB: [Float]?, volumeGain: Float, sensitivity: Float,
         barCount: Int, mirrored: Bool, beatEnabled: Bool, gapHalfFraction: Float = 0,
-        colorMotion: Bool = false
+        colorMotion: Bool = false, tempoPulse: Bool = false, dropBurst: Bool = false, autoStyle: Bool = false,
+        idleMotion: Bool = false
     ) -> VisualizerFrame {
         let dt = Float(min(0.1, max(0.001, now - (lastTime ?? now - 1.0 / 60.0))))
         lastTime = now
@@ -523,11 +627,36 @@ private final class VisualizerEngine {
                 beat = 1
                 beatHit = true
                 lastBeatTime = now
+                tempo.registerBeat(at: now)
             }
             if audible { bassAverage += (bass - bassAverage) * ease(0.05) }
+
+            if audible {
+                lastAudioTime = now
+                let mean = db.reduce(0, +) / Float(db.count)
+                if dropBurst, drops.update(now: now, bassDB: bass, meanDB: mean) {
+                    dropLevel = 1
+                    beat = 1
+                    beatHit = true
+                }
+                if autoStyle {
+                    mood.update(bandsDB: db)
+                    moodSamples += 1
+                    // Wait ~5 s of music before judging it.
+                    if moodSamples > 300 { _ = styleSelector.update(recommended: mood.suggestedStyle(), now: now) }
+                }
+            }
         } else {
             for i in bandLevels.indices { bandLevels[i] *= powf(0.85, frames) }
+            // Silence for a few seconds usually means the track changed: start the analysis over.
+            if now - lastAudioTime > 3, moodSamples > 0 || tempo.interval != nil {
+                tempo.reset()
+                mood = MoodAnalyzer()
+                styleSelector.reset()
+                moodSamples = 0
+            }
         }
+        dropLevel *= powf(0.96, frames)
         beat = beatEnabled ? beat * powf(0.87, frames) : 0
         if NotchPulse.shared.kickPending {
             NotchPulse.shared.kickPending = false
@@ -545,9 +674,15 @@ private final class VisualizerEngine {
         // Breathing follows the beat with a quick attack so the notch swells rather than
         // jumps. Volume only softens it a little (muted still means none), otherwise
         // normal listening levels shrink it to nothing.
-        let breathTarget = beat * powf(gain, 0.35)
+        // Between detected hits the known tempo keeps the pulse going, so a missed or
+        // masked beat doesn't leave a hole in the rhythm.
+        let steadyBeat: Float = tempoPulse ? Float(tempo.pulse(at: now)) * 0.6 : 0
+        let beatOut = max(beat, kickLevel, steadyBeat)
+        let breathTarget = beatOut * powf(gain, 0.35)
         breath += (breathTarget - breath) * ease(breathTarget > breath ? 0.7 : 0.14)
         NotchPulse.shared.breath = breath
+        NotchPulse.shared.bpm = Float(tempo.bpm ?? 0)
+        NotchPulse.shared.drop = dropLevel
 
         if bars.count != barCount {
             bars = [Float](repeating: 0, count: barCount)
@@ -555,6 +690,11 @@ private final class VisualizerEngine {
             peakHoldUntil = [Double](repeating: 0, count: barCount)
             visible = [Bool](repeating: true, count: barCount)
         }
+        // Idle ripple: fades in after a moment of silence, and stops altogether after ~25 s
+        // (a paused-looking track shouldn't keep animating forever).
+        let silentFor = now - lastAudioTime
+        let wantIdle = idleMotion && lastAudioTime > 0 && silentFor > 1.2 && silentFor < 25
+        idleAmount += ((wantIdle ? 1 : 0) - idleAmount) * Double(ease(0.06))
         // Half the gap as a fraction of half the width (0 = no gap).
         let gap = min(0.9, max(0, gapHalfFraction))
         for i in 0..<barCount {
@@ -578,7 +718,11 @@ private final class VisualizerEngine {
             } else {
                 position = u
             }
-            let level = Self.sample(bandLevels, at: position) * gain
+            var level = Self.sample(bandLevels, at: position) * gain
+            if idleAmount > 0.001 {
+                // A slow ripple while the track is silent, so the bars don't just flatline.
+                level = max(level, Float(idleAmount) * (0.07 + 0.05 * sinf(Float(now) * 1.4 + position * 7)) * gain)
+            }
             bars[i] = level
             if level >= peaks[i] {
                 peaks[i] = level
@@ -587,9 +731,10 @@ private final class VisualizerEngine {
                 peaks[i] = max(level, peaks[i] - Self.peakFallPerSecond * dt)
             }
         }
-        lastBeat = max(beat, kickLevel) * gain
+        lastBeat = beatOut * gain
         return VisualizerFrame(
-            levels: bars, peaks: peaks, visible: visible, beat: max(beat, kickLevel) * gain, gain: gain, hueShift: lastHueShift)
+            levels: bars, peaks: peaks, visible: visible, beat: beatOut * gain, gain: gain, hueShift: lastHueShift,
+            drop: dropLevel * gain)
     }
 
     /// Cosine-interpolates `bands` at `position` (0…1 across the band list).
@@ -613,6 +758,8 @@ private struct GapLyric {
     let elapsed: Double
     /// True during the intro: the first line is shown dimmed until it is actually sung.
     let isUpcoming: Bool
+    /// When the lyric source stamped each word, those stamps (else the fill is paced by word length).
+    var wordTimings: [WordTiming]?
 
     /// Fade the text out just before the next line, so lines never hard-cut.
     var showText: Bool {
@@ -630,10 +777,17 @@ private struct GapLyric {
 
     private var duration: Double { max(0.5, (end ?? start + 4) - start) }
 
-    /// Karaoke: 0…1 fill across the line, finishing just before the next line.
+    /// Karaoke: 0…1 fill across the line, word by word, finishing just before the next line.
     var fillProgress: Double {
         guard !isUpcoming else { return 0 }
-        return min(1, max(0, (elapsed - start) / max(0.4, duration - 0.25)))
+        let span = max(0.4, duration - 0.25)
+        let t = (elapsed - start) / span
+        if let timings = wordTimings, timings.count > 1 {
+            return KaraokeTiming.fill(
+                at: t, words: timings.map { Substring($0.text.trimmingCharacters(in: .whitespaces)) },
+                lineDuration: span, wordStarts: timings.map(\.offset))
+        }
+        return KaraokeTiming.fill(at: t, words: text.split(separator: " "))
     }
 
     /// Typewriter: 0…1 of the characters revealed. Types at ~20 chars/s but never takes
@@ -654,7 +808,7 @@ private struct GapLyric {
         if context.endTime == nil && elapsed - context.startTime > 8 { return nil }  // song outro
         return GapLyric(
             text: text, start: context.startTime, end: context.endTime, elapsed: elapsed,
-            isUpcoming: context.startTime > elapsed)
+            isUpcoming: context.startTime > elapsed, wordTimings: lyrics.lineWords[context.startTime])
     }
 }
 

@@ -22,6 +22,8 @@ struct AudioOutputDevice: Identifiable, Equatable {
     let id: AudioDeviceID
     let name: String
     let transportType: UInt32
+    /// CoreAudio's stable identifier: survives renames and reconnects.
+    var uid: String = ""
 
     /// Name first, transport second: a name match is more specific than the
     /// transport ("AirPods Pro" over Bluetooth beats a generic headphones
@@ -242,7 +244,10 @@ final class AudioRouteManager: ObservableObject {
         guard let name = stringProperty(deviceID, kAudioObjectPropertyName), !name.isEmpty else {
             return nil
         }
-        return AudioOutputDevice(id: deviceID, name: name, transportType: transportType(deviceID))
+        return AudioOutputDevice(
+            id: deviceID, name: name, transportType: transportType(deviceID),
+            uid: stringProperty(deviceID, kAudioDevicePropertyDeviceUID) ?? ""
+        )
     }
 
     private static func stringProperty(_ deviceID: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {

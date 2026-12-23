@@ -12,7 +12,8 @@ import SwiftUI
 struct DeviceBannerContent: View {
     let device: DeviceBanner
 
-    private var isConnected: Bool { device.event == .connected }
+    /// Everything but a disconnect is about a device that is here.
+    private var isConnected: Bool { device.event != .disconnected }
 
     var body: some View {
         HStack(spacing: 11) {
@@ -49,7 +50,19 @@ struct DeviceBannerContent: View {
     }
 
     private var subtitle: String {
-        if isConnected { return String(localized: "Connected") }
+        switch device.event {
+        case .lowBattery:
+            let level = DeviceBatteryTracker.primaryLevel(device.levels).map { " · \($0)%" } ?? ""
+            let left = device.minutesLeft.map { " · " + DeviceBatteryTracker.describe(minutes: $0) } ?? ""
+            return String(localized: "Battery low") + level + left
+        case .charged:
+            return device.chargedParts.isEmpty ? String(localized: "Fully charged") : DeviceBatteryTracker.describeCharged(parts: device.chargedParts)
+        case .connected:
+            let works = device.minutesLeft.map { " · " + DeviceBatteryTracker.describeWorks(minutes: $0) } ?? ""
+            return String(localized: "Connected") + works
+        case .disconnected:
+            break
+        }
         if let output = device.fallbackOutput {
             return String(localized: "Sound moved to \(output)")
         }

@@ -8,6 +8,7 @@
 import AppKit
 import ApplicationServices
 import IOKit
+import os
 
 class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     private weak var connection: NSXPCConnection?
@@ -221,6 +222,128 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         // A Focus is on while any store holds an assertion record.
         let active = entries.contains { ($0["storeAssertionRecords"] as? [Any])?.isEmpty == false }
         reply(NSNumber(value: active))
+    }
+
+    @objc func hideSystemVolumeBubble() {
+        let trusted = AXIsProcessTrusted()
+        Self.bubbleLog.notice("hide requested, trusted: \(trusted, privacy: .public)")
+        guard trusted else { return }
+        DispatchQueue.global(qos: .userInteractive).async {
+            // The bubble shows up a beat after the change, so look for it for ~1.5 s, then keep it
+            // parked until it disappears on its own (~5 s). The menu bar window itself and the
+            // menu-extra dropdowns are left alone: only a window with the volume Lower/Higher buttons counts.
+            let start = Date()
+            var lastSeen: Date?
+            while Date().timeIntervalSince(start) < 9 {
+                if Self.moveVolumeBubbleOffscreen() {
+                    if lastSeen == nil { Self.bubbleLog.notice("moved the bubble") }
+                    lastSeen = Date()
+                } else if let lastSeen {
+                    if Date().timeIntervalSince(lastSeen) > 0.3 { break }   // it went away by itself
+                } else if Date().timeIntervalSince(start) > 1.5 {
+                    break                                                    // never appeared
+                }
+                Thread.sleep(forTimeInterval: 0.03)
+            }
+        }
+    }
+
+    private static let bubbleLog = Logger(subsystem: "theboringteam.boringnotch.helper", category: "bubble")
+
+    /// Returns true if a volume bubble window was found (and moved).
+    private static func menuBarAgentPID() -> pid_t? {
+        if let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "MenuBarAgent" || $0.bundleIdentifier == "com.apple.menuBarAgent" }) {
+            return app.processIdentifier
+        }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        task.arguments = ["-x", "MenuBarAgent"]
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        guard (try? task.run()) != nil else { return nil }
+        task.waitUntilExit()
+        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return text.split(separator: "\n").first.flatMap { pid_t($0) }
+    }
+
+    private static var loggedNoAgent = false
+
+    private static func moveVolumeBubbleOffscreen() -> Bool {
+        guard let pid = menuBarAgentPID() else {
+            if !loggedNoAgent { loggedNoAgent = true; bubbleLog.notice("MenuBarAgent process not found") }
+            return false
+        }
+        let app = AXUIElementCreateApplication(pid)
+        var windowsRef: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windowsRef)
+        guard status == .success, let windows = windowsRef as? [AXUIElement] else {
+            bubbleLog.notice("AX windows failed: \(status.rawValue, privacy: .public)")
+            return false
+        }
+        for element in windows where containsVolumeButtons(element, depth: 0) {
+            var posRef: CFTypeRef?
+            var pos = CGPoint.zero
+            if AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posRef) == .success,
+               let posRef, AXValueGetValue(posRef as! AXValue, .cgPoint, &pos), pos.x < -1000 {
+                return true   // already parked
+            }
+            var target = CGPoint(x: -5000, y: -5000)
+            if let value = AXValueCreate(.cgPoint, &target) {
+                let result = AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+                bubbleLog.notice("moved bubble, result \(result.rawValue, privacy: .public)")
+            }
+            return true
+        }
+        return false
+    }
+
+    private static func containsVolumeButtons(_ element: AXUIElement, depth: Int) -> Bool {
+        for attribute in [kAXTitleAttribute, kAXDescriptionAttribute] {
+            var ref: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, attribute as CFString, &ref) == .success,
+               let text = ref as? String, text == "Volume Lower" || text == "Volume Higher" { return true }
+        }
+        guard depth < 5 else { return false }
+        var childrenRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+              let children = childrenRef as? [AXUIElement] else { return false }
+        return children.contains { containsVolumeButtons($0, depth: depth + 1) }
+    }
+
+    @objc func dismissNativeVolumeOSD() {
+        DispatchQueue.global(qos: .userInteractive).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+            process.arguments = ["OSDUIHelper"]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try? process.run()
+        }
+    }
+
+    @objc func timeMachineStatus(with reply: @escaping ([String: NSNumber]?) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/tmutil")
+            process.arguments = ["status"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return reply(nil) }
+            let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: watchdog)
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            watchdog.cancel()
+            let text = String(decoding: data, as: UTF8.self)
+            func value(_ key: String) -> Double? {
+                guard let range = text.range(of: #"\b\#(key) = "?(-?[0-9.]+)"?;"#, options: .regularExpression) else { return nil }
+                let digits = text[range].filter { "-.0123456789".contains($0) }
+                return Double(digits)
+            }
+            guard let running = value("Running") else { return reply(nil) }
+            reply(["running": NSNumber(value: running), "percent": NSNumber(value: value("Percent") ?? -1)])
+        }
     }
 
     @objc func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void) {

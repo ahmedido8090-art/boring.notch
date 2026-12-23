@@ -2,27 +2,43 @@
 //  ClipboardHistory.swift
 //  boringNotch
 //
-//  The last few things copied, kept in memory only (never written to disk).
-//  macOS has no "pasteboard changed" notification, so this polls changeCount,
-//  which is free; the contents are only read when it moves. Anything a
-//  password manager marks as concealed or transient is skipped.
+//  The things copied recently. In memory by default; optionally sealed on
+//  disk (see ClipboardStore). macOS has no "pasteboard changed" notification,
+//  so this polls changeCount, which is free; the contents are only read when
+//  it moves. Anything a password manager marks as concealed or transient is
+//  skipped, and so is anything copied in an app on the exclude list.
 //
 
 import AppKit
+import ApplicationServices
 import Combine
 import Defaults
+import KeyboardShortcuts
 import SwiftUI
 
 struct ClipEntry: Identifiable, Equatable {
     enum Kind: Equatable { case text(String), image, files([URL]) }
-    let id = UUID()
-    let date: Date
+    var id = UUID()
+    var date: Date
     let kind: Kind
     /// Image payload (kept as an NSImage; also used as the thumbnail).
     var image: NSImage?
     var sourceApp: String?
+    var pinned = false
+    let smartType: ClipSmartType
+    /// Text read out of an image (once someone asked for it); searchable.
+    var ocrText: String?
 
-    static func == (l: ClipEntry, r: ClipEntry) -> Bool { l.id == r.id }
+    init(date: Date = Date(), kind: Kind, image: NSImage? = nil, sourceApp: String? = nil, pinned: Bool = false) {
+        self.date = date
+        self.kind = kind
+        self.image = image
+        self.sourceApp = sourceApp
+        self.pinned = pinned
+        if case .text(let text) = kind { smartType = ClipSmartType.detect(text) } else { smartType = .plain }
+    }
+
+    static func == (l: ClipEntry, r: ClipEntry) -> Bool { l.id == r.id && l.pinned == r.pinned }
 
     var title: String {
         switch kind {
@@ -31,20 +47,28 @@ struct ClipEntry: Identifiable, Equatable {
         case .files(let urls): return urls.count == 1 ? urls[0].lastPathComponent : String(localized: "\(urls.count) files")
         }
     }
+
+    var text: String? { if case .text(let t) = kind { t } else { nil } }
+    var isImage: Bool { image != nil }
 }
 
 @MainActor
 final class ClipboardHistory: ObservableObject {
     static let shared = ClipboardHistory()
 
+    /// Pinned entries first, then newest first.
     @Published private(set) var entries: [ClipEntry] = []
     /// The entry that was just put back on the pasteboard, for a brief "copied" flash.
     @Published private(set) var flashID: UUID?
+    @Published var query = ""
+    /// A short note shown over the cards ("No text found").
+    @Published private(set) var flashMessage: String?
 
-    private let maxEntries = 20
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
     private var started = false
+    private var saveTask: Task<Void, Never>?
+    private var tasks: [Task<Void, Never>] = []
 
     private static let secretTypes: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -52,19 +76,44 @@ final class ClipboardHistory: ObservableObject {
         "com.typeit4me.clipping", "de.petermaurer.TransientPasteboardType",
     ]
 
+    /// What the search box lets through.
+    var visibleEntries: [ClipEntry] {
+        entries.filter { ClipSmartText.matches(query, in: [$0.title, $0.sourceApp, $0.ocrText]) }
+    }
+
+    // MARK: Lifecycle
+
     func start() {
         guard !started else { return }
         started = true
+        if Defaults[.clipboardPersist] { restore() }
         timer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
+            Task { @MainActor in self?.tick() }
         }
         timer?.tolerance = 0.2
+        for (index, name) in KeyboardShortcuts.Name.clipboardPaste.enumerated() {
+            KeyboardShortcuts.onKeyDown(for: name) { [weak self] in
+                Task { @MainActor in self?.quickPaste(slot: index) }
+            }
+        }
+        tasks.append(Task { [weak self] in
+            for await persist in Defaults.updates(.clipboardPersist, initial: false) {
+                if persist { self?.scheduleSave() } else { ClipboardStore.wipe() }
+            }
+        })
         #if DEBUG
         DistributedNotificationCenter.default().addObserver(forName: .init("com.boringNotch.debug.clipboard"), object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
         #endif
     }
+
+    private func tick() {
+        poll()
+        pruneExpired()
+    }
+
+    // MARK: Reading the pasteboard
 
     private func poll() {
         let pb = NSPasteboard.general
@@ -75,26 +124,60 @@ final class ClipboardHistory: ObservableObject {
         let types = Set((pb.types ?? []).map(\.rawValue))
         guard types.isDisjoint(with: Self.secretTypes) else { return }
 
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        if let bundle = frontmost?.bundleIdentifier, Defaults[.clipboardExcludedApps].contains(bundle) { return }
+        let app = frontmost?.localizedName
+
         var entry: ClipEntry?
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            entry = ClipEntry(date: Date(), kind: .files(urls), image: nil, sourceApp: app)
+            entry = ClipEntry(kind: .files(urls), sourceApp: app)
             if urls.count == 1, let img = NSImage(contentsOf: urls[0]), img.isValid { entry?.image = img }
         } else if let img = (pb.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first,
                   pb.string(forType: .string) == nil {
-            entry = ClipEntry(date: Date(), kind: .image, image: img, sourceApp: app)
+            entry = ClipEntry(kind: .image, image: img, sourceApp: app)
         } else if let text = pb.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            entry = ClipEntry(date: Date(), kind: .text(String(text.prefix(20_000))), image: nil, sourceApp: app)
+            entry = ClipEntry(kind: .text(String(text.prefix(20_000))), sourceApp: app)
         }
-        guard let entry else { return }
-        // Same text copied again: move it to the front instead of duplicating.
-        if case .text(let t) = entry.kind {
-            entries.removeAll { if case .text(let o) = $0.kind { return o == t } else { return false } }
+        guard var entry else { return }
+        // Same text copied again: move it to the front (keeping its pin) instead of duplicating.
+        if let text = entry.text, let existing = entries.firstIndex(where: { $0.text == text }) {
+            entry.pinned = entries[existing].pinned
+            entries.remove(at: existing)
         }
-        entries.insert(entry, at: 0)
-        if entries.count > maxEntries { entries.removeLast(entries.count - maxEntries) }
+        insert(entry)
         NotificationCenter.default.post(name: .buddyReact, object: nil, userInfo: ["kind": "clipboard"])
     }
+
+    private func insert(_ entry: ClipEntry) {
+        entries.append(entry)
+        sortAndTrim()
+        scheduleSave()
+    }
+
+    /// Pinned first, newest first, and no more unpinned entries than the limit.
+    private func sortAndTrim() {
+        entries.sort { ($0.pinned ? 0 : 1, -$0.date.timeIntervalSince1970) < ($1.pinned ? 0 : 1, -$1.date.timeIntervalSince1970) }
+        let limit = max(Defaults[.clipboardMaxEntries], 5)
+        var unpinned = 0
+        entries = entries.filter { entry in
+            guard !entry.pinned else { return true }
+            unpinned += 1
+            return unpinned <= limit
+        }
+    }
+
+    private func pruneExpired() {
+        let minutes = Defaults[.clipboardAutoClearMinutes]
+        guard minutes > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(minutes) * 60)
+        let kept = entries.filter { $0.pinned || $0.date > cutoff }
+        if kept.count != entries.count {
+            entries = kept
+            scheduleSave()
+        }
+    }
+
+    // MARK: Using entries
 
     /// Put an old entry back on the pasteboard.
     func copy(_ entry: ClipEntry) {
@@ -113,8 +196,80 @@ final class ClipboardHistory: ObservableObject {
         }
     }
 
-    func remove(_ entry: ClipEntry) { entries.removeAll { $0.id == entry.id } }
-    func clear() { entries.removeAll() }
+    /// ⌃⌥1…9: puts the nth entry on the pasteboard and, when macOS allows it, pastes it.
+    private func quickPaste(slot: Int) {
+        guard Defaults[.clipboardQuickPaste], entries.indices.contains(slot) else { return }
+        copy(entries[slot])
+        guard AXIsProcessTrusted() else { return }
+        // Let the shortcut's modifiers come up before the synthetic ⌘V goes down.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            let source = CGEventSource(stateID: .combinedSessionState)
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: down)
+                event?.flags = .maskCommand
+                event?.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
+    /// Reads the text in an image entry and puts it on the pasteboard (and in the history as text).
+    /// Returns false when the image has no readable text.
+    @discardableResult
+    func copyText(from entry: ClipEntry) async -> Bool {
+        guard let image = entry.image else { return false }
+        let text: String?
+        if let known = entry.ocrText {
+            text = known
+        } else {
+            text = await TextRecognition.text(in: image)
+            if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].ocrText = text }
+        }
+        guard let text else {
+            flashMessage = String(localized: "No text found")
+            clearFlashMessage()
+            return false
+        }
+        let recognised = ClipEntry(kind: .text(text), sourceApp: String(localized: "Text from image"))
+        entries.removeAll { $0.text == text }
+        insert(recognised)
+        copy(recognised)
+        return true
+    }
+
+    private func clearFlashMessage() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            flashMessage = nil
+        }
+    }
+
+    func togglePin(_ entry: ClipEntry) {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        entries[index].pinned.toggle()
+        sortAndTrim()
+        scheduleSave()
+    }
+
+    /// Replaces a text entry with a transformed copy and puts it on the pasteboard.
+    func apply(_ transform: ClipTransform, to entry: ClipEntry) {
+        guard let text = entry.text, let result = transform.apply(to: text) else { return }
+        let transformed = ClipEntry(kind: .text(result), sourceApp: entry.sourceApp, pinned: entry.pinned)
+        entries.removeAll { $0.id == entry.id }
+        insert(transformed)
+        copy(transformed)
+    }
+
+    func remove(_ entry: ClipEntry) {
+        entries.removeAll { $0.id == entry.id }
+        scheduleSave()
+    }
+
+    /// Clears everything except pinned entries.
+    func clear() {
+        entries.removeAll { !$0.pinned }
+        scheduleSave()
+    }
 
     func provider(for entry: ClipEntry) -> NSItemProvider {
         switch entry.kind {
@@ -123,100 +278,50 @@ final class ClipboardHistory: ObservableObject {
         case .files(let urls): return urls.first.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
         }
     }
-}
 
-// MARK: - View
+    // MARK: Persistence
 
-struct ClipboardShelfView: View {
-    @ObservedObject private var history = ClipboardHistory.shared
-    @EnvironmentObject private var vm: BoringViewModel
-
-    var body: some View {
-        Group {
-            if history.entries.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "list.clipboard")
-                        .font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
-                    Text(Defaults[.clipboardHistoryEnabled] ? "Things you copy show up here" : "Clipboard history is off (Settings > Shelf)")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.gray)
-                }
-            } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 8) {
-                        ForEach(history.entries) { entry in
-                            ClipCard(entry: entry, flashing: history.flashID == entry.id)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .scrollIndicators(.never)
-                .onHover { vm.isHoveringScrollable = $0 }
-                .onDisappear { vm.isHoveringScrollable = false }
-            }
+    private func scheduleSave() {
+        guard Defaults[.clipboardPersist] else { return }
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, let self else { return }
+            let stored = self.entries.compactMap(Self.stored(from:))
+            await Task.detached(priority: .utility) { ClipboardStore.save(stored) }.value
         }
     }
-}
 
-private struct ClipCard: View {
-    let entry: ClipEntry
-    let flashing: Bool
-    @State private var hovering = false
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 4) {
-                preview
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack(spacing: 4) {
-                    Image(systemName: icon).font(.system(size: 9))
-                    Text(flashing ? String(localized: "Copied") : (entry.sourceApp ?? entry.date.formatted(date: .omitted, time: .shortened)))
-                        .lineLimit(1)
-                }
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(flashing ? Color.green : .white.opacity(0.45))
-            }
-            .padding(8)
-            if hovering {
-                Button { ClipboardHistory.shared.remove(entry) } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-                .buttonStyle(.plain).padding(4)
-            }
-        }
-        .frame(width: 124, height: 82)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(hovering ? 0.16 : 0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(flashing ? Color.green.opacity(0.8) : .clear, lineWidth: 1.5))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture { ClipboardHistory.shared.copy(entry) }
-        .onDrag { ClipboardHistory.shared.provider(for: entry) }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+    private func restore() {
+        entries = ClipboardStore.load().compactMap(Self.entry(from:))
+        sortAndTrim()
     }
 
-    private var icon: String {
+    private static func stored(from entry: ClipEntry) -> StoredClip? {
         switch entry.kind {
-        case .text: "text.alignleft"
-        case .image: "photo"
-        case .files: "doc"
+        case .text(let text):
+            return StoredClip(kind: .text, date: entry.date, text: text, source: entry.sourceApp, pinned: entry.pinned)
+        case .files(let urls):
+            return StoredClip(kind: .files, date: entry.date, paths: urls.map(\.path), source: entry.sourceApp, pinned: entry.pinned)
+        case .image:
+            guard let tiff = entry.image?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]),
+                  png.count <= ClipboardStore.maxImageBytes else { return nil }
+            return StoredClip(kind: .image, date: entry.date, imagePNG: png, source: entry.sourceApp, pinned: entry.pinned)
         }
     }
 
-    @ViewBuilder private var preview: some View {
-        if let img = entry.image {
-            Image(nsImage: img).resizable().scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } else if case .files(let urls) = entry.kind {
-            HStack(spacing: 6) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: urls[0].path)).resizable().frame(width: 26, height: 26)
-                Text(entry.title).font(.system(size: 11)).foregroundStyle(.white).lineLimit(3)
-            }
-        } else {
-            Text(entry.title)
-                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.92))
-                .lineLimit(5)
+    private static func entry(from clip: StoredClip) -> ClipEntry? {
+        switch clip.kind {
+        case .text: return clip.text.map { ClipEntry(date: clip.date, kind: .text($0), sourceApp: clip.source, pinned: clip.pinned) }
+        case .files:
+            let urls = (clip.paths ?? []).map { URL(fileURLWithPath: $0) }
+            guard !urls.isEmpty else { return nil }
+            var entry = ClipEntry(date: clip.date, kind: .files(urls), sourceApp: clip.source, pinned: clip.pinned)
+            if urls.count == 1, let img = NSImage(contentsOf: urls[0]), img.isValid { entry.image = img }
+            return entry
+        case .image:
+            guard let data = clip.imagePNG, let image = NSImage(data: data) else { return nil }
+            return ClipEntry(date: clip.date, kind: .image, image: image, sourceApp: clip.source, pinned: clip.pinned)
         }
     }
 }

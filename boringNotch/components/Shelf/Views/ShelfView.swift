@@ -26,18 +26,25 @@ struct ShelfView: View {
 
         ShelfQuickLookHost { quickLookService in
             HStack(spacing: 12) {
-                FileShareView(dropInteraction: dropInteraction)
-                    .aspectRatio(1, contentMode: .fit)
-                if Defaults[.dropZoneCopyPath] {
-                    CopyPathDropView(dropInteraction: dropInteraction)
-                        .frame(width: 92)
+                if !dropInteraction.copyPathExpanded {
+                    FileShareView(dropInteraction: dropInteraction)
+                        .aspectRatio(1, contentMode: .fit)
                 }
-                panel(quickLookService: quickLookService)
-                    .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data], isTargeted: $interaction.dragDetectorTargeting) { providers in
-                        handleDrop(providers: providers)
-                    }
+                if Defaults[.dropZoneCopyPath] {
+                    // With files dropped on it, this zone grows over the shelf panel to show its
+                    // labelled actions, then shrinks back when you're done.
+                    CopyPathDropView(dropInteraction: dropInteraction)
+                        .frame(maxWidth: dropInteraction.copyPathExpanded ? .infinity : 92)
+                }
+                if !dropInteraction.copyPathExpanded {
+                    panel(quickLookService: quickLookService)
+                        .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data], isTargeted: $interaction.dragDetectorTargeting) { providers in
+                            handleDrop(providers: providers)
+                        }
+                }
             }
         }
+        .animation(.smooth(duration: 0.25), value: dropInteraction.copyPathExpanded)
     }
 
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
@@ -52,7 +59,7 @@ struct ShelfView: View {
     /// Files / Clipboard, a tiny pill in the panel's corner.
     private var modeSwitcher: some View {
         HStack(spacing: 2) {
-            ForEach([("files", "tray.full.fill"), ("clipboard", "list.clipboard.fill")], id: \.0) { mode, symbol in
+            ForEach([("files", "tray.full.fill"), ("downloads", "arrow.down.circle.fill"), ("clipboard", "list.clipboard.fill")], id: \.0) { mode, symbol in
                 Button { withAnimation(.smooth(duration: 0.2)) { shelfMode = mode } } label: {
                     Image(systemName: symbol)
                         .font(.system(size: 10, weight: .semibold))
@@ -82,6 +89,7 @@ struct ShelfView: View {
                     Group {
                         switch shelfMode {
                         case "clipboard": ClipboardShelfView()
+                        case "downloads": DownloadsShelfView()
                         default: content(quickLookService: quickLookService)
                         }
                     }
@@ -89,6 +97,7 @@ struct ShelfView: View {
                     .padding(.top, shelfMode == "files" ? 0 : 20)
                 }
                 .overlay(alignment: .topTrailing) { modeSwitcher }
+                .overlay(alignment: .topLeading) { if shelfMode == "clipboard" { ClipboardSearchField() } }
             }
             .transaction { transaction in
                 transaction.animation = animation

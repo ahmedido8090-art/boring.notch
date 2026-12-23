@@ -9,7 +9,8 @@ import Sparkle
 import SwiftUI
 import SwiftUIIntrospect
 
-private enum SettingsTab: String, CaseIterable, Identifiable {
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case overview
     case general
     case notch
     case appearance
@@ -34,8 +35,30 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// Sidebar grouping: a few headed sections read as far less to take in than 17 flat rows.
+    enum Group: CaseIterable {
+        case essentials, features, system
+
+        var title: LocalizedStringKey? {
+            switch self {
+            case .essentials: nil
+            case .features: "Features"
+            case .system: "System"
+            }
+        }
+
+        var tabs: [SettingsTab] {
+            switch self {
+            case .essentials: [.overview, .general, .notch, .appearance]
+            case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
+            case .system: [.battery, .osd, .shortcuts, .about]
+            }
+        }
+    }
+
     var title: LocalizedStringKey {
         switch self {
+        case .overview: "Overview"
         case .general: "General"
         case .notch: "Notch"
         case .appearance: "Appearance"
@@ -57,6 +80,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 
     var icon: Icon {
         switch self {
+        case .overview: .system("square.grid.2x2")
         case .general: .system("gear")
         case .notch: .custom("notch")
         case .appearance: .system("paintbrush")
@@ -78,7 +102,8 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
-    @State private var selectedTab: SettingsTab = .general
+    @State private var selectedTab: SettingsTab = .overview
+    @State private var query = ""
     @State private var accentColorUpdateTrigger = UUID()
 
     let updaterController: SPUStandardUpdaterController?
@@ -92,17 +117,64 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selectedTab) {
-                ForEach(SettingsTab.allCases) { tab in
-                    tabItem(tab)
+                ForEach(SettingsTab.Group.allCases, id: \.self) { group in
+                    if let title = group.title {
+                        Section(title) { ForEach(group.tabs) { tabItem($0) } }
+                    } else {
+                        Section { ForEach(group.tabs) { tabItem($0) } }
+                    }
                 }
             }
             .listStyle(SidebarListStyle())
+            .environment(\.defaultMinListRowHeight, 34)
             .tint(.effectiveAccent)
             .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(200)
+            .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 300)
+            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
         } detail: {
             Group {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    SettingsSearchResultsView(query: query, onOpen: open)
+                } else {
+                    tabContent
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .toolbar(removing: .sidebarToggle)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("")
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 860, idealWidth: 980, minHeight: 560, idealHeight: 700)
+        .background(Color(NSColor.windowBackgroundColor))
+        .tint(.effectiveAccent)
+        .id(accentColorUpdateTrigger)
+        .onReceive(NotificationCenter.default.publisher(for: .accentColorChanged)) { _ in
+            accentColorUpdateTrigger = UUID()
+        }
+        #if DEBUG
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.boringNotch.debugOpenSettingsTab"))) { note in
+            if let raw = note.userInfo?["tab"] as? String, let tab = SettingsTab(rawValue: raw) { selectedTab = tab }
+        }
+        #endif
+    }
+
+    private func open(_ tab: SettingsTab) {
+        query = ""
+        selectedTab = tab
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
                 switch selectedTab {
+                case .overview:
+                    SettingsOverviewView(onOpen: open)
                 case .general:
                     GeneralSettings()
                 case .notch:
@@ -144,31 +216,11 @@ struct SettingsView: View {
                                 userDriverDelegate: nil))
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .navigationSplitViewStyle(.balanced)
-        .toolbar(removing: .sidebarToggle)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("")
-                    .frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 700)
-        .background(Color(NSColor.windowBackgroundColor))
-        .tint(.effectiveAccent)
-        .id(accentColorUpdateTrigger)
-        .onReceive(NotificationCenter.default.publisher(for: .accentColorChanged)) { _ in
-            accentColorUpdateTrigger = UUID()
-        }
     }
 
     private func tabItem(_ tab: SettingsTab) -> some View {
         Label {
-            Text(tab.title)
+            Text(tab.title).font(.system(size: 14, weight: .medium))
         } icon: {
             switch tab.icon {
             case .system(let imageName):

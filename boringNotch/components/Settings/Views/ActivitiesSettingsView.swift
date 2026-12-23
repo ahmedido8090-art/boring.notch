@@ -37,6 +37,12 @@ struct ActivitiesSettingsView: View {
                     Defaults.Toggle(key: .downloadWatchBrowsers) { Text("Browser downloads") }
                     Defaults.Toggle(key: .downloadWatchFinder) { Text("Finder copies") }
                     Defaults.Toggle(key: .downloadWatchAirDrop) { Text("AirDrop receives") }
+                    Defaults.Toggle(key: .downloadWatchUploads) { Text("Uploads (iCloud Drive…)") }
+                    Defaults.Toggle(key: .downloadWatchTimeMachine) { Text("Time Machine backups") }
+                    Defaults.Toggle(key: .downloadAutoShelf) { Text("Put finished downloads on the shelf") }
+                    Defaults.Toggle(key: .downloadAutoSort) {
+                        SettingLabel("Sort finished downloads into folders", info: "Moves each finished browser download out of Downloads into Images, Documents, Archives, Installers, Video, Audio or Other. Only files sitting directly in Downloads are touched. Off unless you turn it on.")
+                    }
                 }
                 .disabled(!downloads)
                 Button("Preview") { DownloadWatcher.shared.runDemo() }
@@ -44,7 +50,7 @@ struct ActivitiesSettingsView: View {
             } header: {
                 Text("Transfers")
             } footer: {
-                HelpText("A ring around the right side of the notch fills as a file downloads, copies or arrives by AirDrop; a check shows when it's done. Finder copies depend on the copy publishing its progress to macOS, so very quick ones may not show.")
+                HelpText("A ring around the right side of the notch fills as a file downloads, copies, uploads or arrives by AirDrop; a check shows when it's done. The shelf's Downloads tab shows speed, time left, a cancel button (where the app allows it) and the finished file to drag out, reveal, move, compress or AirDrop. Xcode builds and other apps' uploads (Dropbox…) don't publish progress macOS can read, so they can't be shown. Finder copies depend on the copy publishing its progress to macOS, so very quick ones may not show.")
             }
 
             Section {

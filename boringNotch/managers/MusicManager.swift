@@ -94,6 +94,10 @@ final class MusicManager: ObservableObject {
     @Published var vibrantColor: NSColor?
     /// A second, clearly different artwork colour (nil if the art is basically one colour).
     @Published var vibrantSecondaryColor: NSColor?
+    /// Colours, strips and surface of the current cover (nil without artwork).
+    @Published var artworkProfile: ArtworkProfile?
+    /// A small, smooth copy of the cover, made once per track for the art-shaped bars and cover glow.
+    @Published var artworkSoft: NSImage?
     @Published var bundleIdentifier: String?
     @Published var audioCaptureBundleIdentifiers: [String] = []
     @Published var songDuration: TimeInterval = 0
@@ -432,6 +436,8 @@ final class MusicManager: ObservableObject {
         avgColor = .white
         vibrantColor = nil
         vibrantSecondaryColor = nil
+        artworkProfile = nil
+        artworkSoft = nil
         bundleIdentifier = nil
         audioCaptureBundleIdentifiers = []
         songDuration = 0
@@ -748,6 +754,8 @@ final class MusicManager: ObservableObject {
         averageColorTask = Task { [weak self, artwork] in
             let color = await artwork.averageColor()
             let vibrant = await artwork.vibrantColors()
+            let profile = await Task.detached(priority: .utility) { ArtworkAnalyzer.analyze(artwork) }.value
+            let soft = await Task.detached(priority: .utility) { ArtworkAnalyzer.softImage(artwork) }.value
             guard !Task.isCancelled,
                   let self,
                   self.albumArt === artwork else {
@@ -758,6 +766,8 @@ final class MusicManager: ObservableObject {
                 self.avgColor = color ?? .white
                 self.vibrantColor = vibrant?.primary
                 self.vibrantSecondaryColor = vibrant?.secondary
+                self.artworkProfile = artwork === defaultImage ? nil : profile
+                self.artworkSoft = artwork === defaultImage ? nil : soft
             }
         }
     }

@@ -176,9 +176,12 @@ final class AudioCaptureManager: ObservableObject {
         // actor; delivery then continues via receive(on:) as before.
         Task { @MainActor in
             let music = MusicManager.shared
+            // Nobody is looking while the displays sleep or the session is locked, so
+            // the tap and its FFT are paused then (see PerformanceGovernor).
             let enabledPublisher = Defaults.publisher(.realtimeAudioWaveform)
                 .map(\.newValue)
                 .prepend(Defaults[.realtimeAudioWaveform])
+                .combineLatest(PerformanceGovernor.shared.$captureAllowed) { $0 && $1 }
                 .removeDuplicates()
 
             Publishers.CombineLatest4(

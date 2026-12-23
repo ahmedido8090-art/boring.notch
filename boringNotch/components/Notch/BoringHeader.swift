@@ -13,6 +13,7 @@ struct BoringHeader: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @StateObject var shelfState = ShelfStateViewModel.shared
+    @ObservedObject var routes = AudioRouteManager.shared
     var body: some View {
         HStack(spacing: 0) {
             HStack {
@@ -62,6 +63,20 @@ struct BoringHeader: View {
                                     }
                             }
                             .buttonStyle(PlainButtonStyle())
+                        }
+                        if coordinator.currentView == .home, let device = routes.activeDevice, FindMy.canLocate(device.name) {
+                            Button(action: { FindMy.open() }) {
+                                Capsule()
+                                    .fill(.black)
+                                    .frame(width: 30, height: 30)
+                                    .overlay {
+                                        Image(systemName: "location.magnifyingglass")
+                                            .foregroundColor(.white)
+                                            .imageScale(.medium)
+                                    }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .help("Find \(device.name) in Find My")
                         }
                         if Defaults[.settingsIconInNotch] {
                             Button(action: {

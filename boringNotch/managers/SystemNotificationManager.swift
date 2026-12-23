@@ -70,7 +70,12 @@ final class SystemNotificationManager: ObservableObject {
         #if DEBUG
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.boringNotch.debugTestNotification"), object: nil, queue: .main
-        ) { [weak self] _ in Task { @MainActor in self?.showTest() } }
+        ) { [weak self] note in
+            let info = note.userInfo as? [String: String] ?? [:]
+            Task { @MainActor in
+                self?.showTest(app: info["app"], bundleID: info["bundle"], title: info["title"], body: info["body"])
+            }
+        }
         #endif
     }
 
@@ -97,14 +102,15 @@ final class SystemNotificationManager: ObservableObject {
     }
 
     /// Settings "Send test notification" button and the DEBUG shell hook.
-    func showTest() {
+    /// Settings "Send test" buttons (and the debug hook) — any of the fields can be overridden.
+    func showTest(app: String? = nil, bundleID: String? = nil, title: String? = nil, body: String? = nil) {
         show(SystemNotification(
             id: UUID().uuidString,
-            appName: "Messages",
-            bundleID: "com.apple.MobileSMS",
-            title: "Alex",
+            appName: app ?? "Messages",
+            bundleID: bundleID ?? "com.apple.MobileSMS",
+            title: title ?? "Alex",
             subtitle: nil,
-            body: "Are we still on for the gym at 6? Bring the good shaker 💪",
+            body: body ?? "Are we still on for the gym at 6? Bring the good shaker 💪",
             receivedAt: Date()
         ))
     }
@@ -298,6 +304,7 @@ final class SystemNotificationManager: ObservableObject {
         banner.hidden = hidden
         banner.silent = focusQuiet
         center.submit(banner)
+        OTPCodeCopier.shared.handle(notification)
     }
 
     func updateFilter() {

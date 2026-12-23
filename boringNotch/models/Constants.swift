@@ -298,6 +298,7 @@ enum SneakPeekStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
 
 // Action to perform when Option (⌥) is held while pressing media keys
 enum OptionKeyAction: String, CaseIterable, Identifiable, Defaults.Serializable {
+    case fineSteps
     case openSettings
     case showOSD
     case none
@@ -306,6 +307,7 @@ enum OptionKeyAction: String, CaseIterable, Identifiable, Defaults.Serializable 
 
     init?(rawValue: String) {
         switch rawValue {
+        case "fineSteps": self = .fineSteps
         case "openSettings", "Open System Settings": self = .openSettings
         case "showOSD", "Show HUD": self = .showOSD
         case "none", "No Action": self = .none
@@ -315,12 +317,33 @@ enum OptionKeyAction: String, CaseIterable, Identifiable, Defaults.Serializable 
 
     var localizedString: String {
         switch self {
+        case .fineSteps:
+            return String(localized: "Finer steps", comment: "Option (⌥) key behavior: smaller volume/brightness steps")
         case .openSettings:
             return String(localized: "Open System Settings", comment: "Option (⌥) key behavior: Open System Settings")
         case .showOSD:
             return String(localized: "Show OSD", comment: "Option (⌥) key behavior: Show OSD")
         case .none:
             return String(localized: "No action", comment: "Option (⌥) key behavior: No action")
+        }
+    }
+}
+
+/// How the volume / brightness overlay looks.
+enum OSDStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
+    case card
+    case segments
+    case pill
+    case classic
+
+    var id: String { rawValue }
+
+    var localizedString: String {
+        switch self {
+        case .card: return String(localized: "Card", comment: "OSD style")
+        case .segments: return String(localized: "Segments", comment: "OSD style")
+        case .pill: return String(localized: "Pill", comment: "OSD style")
+        case .classic: return String(localized: "Classic", comment: "OSD style")
         }
     }
 }
@@ -483,6 +506,25 @@ extension Defaults.Keys {
     static let notchVisualizerColorMotion = Key<Bool>("notchVisualizerColorMotion", default: true)
     static let notchVisualizerBreathing = Key<Bool>("notchVisualizerBreathing", default: true)
     static let notchVisualizerLyricStyle = Key<NotchLyricStyle>("notchVisualizerLyricStyle", default: .karaoke)
+    /// Beats keep going between detected hits once the tempo is known.
+    static let notchVisualizerTempoPulse = Key<Bool>("notchVisualizerTempoPulse", default: true)
+    /// A bigger burst when a breakdown explodes back into the track.
+    static let notchVisualizerDropBurst = Key<Bool>("notchVisualizerDropBurst", default: true)
+    /// Pick bars / dots / wave / liquid from how the music sounds.
+    static let notchVisualizerAutoStyle = Key<Bool>("notchVisualizerAutoStyle", default: false)
+    /// A soft album-coloured glow along the top of the screen that follows the beat.
+    static let notchVisualizerGlowAllScreens = Key<Bool>("notchVisualizerGlowAllScreens", default: false)
+    /// The blurred cover shows through the bars instead of a plain colour ramp.
+    static let notchVisualizerArtBars = Key<Bool>("notchVisualizerArtBars", default: false)
+    /// A faint, beat-lit copy of the cover glowing behind the bars.
+    static let notchVisualizerCoverGlow = Key<Bool>("notchVisualizerCoverGlow", default: false)
+    /// Remember a visualizer style per music app.
+    static let notchVisualizerPerAppStyle = Key<Bool>("notchVisualizerPerAppStyle", default: false)
+    static let notchVisualizerAppStyles = Key<[String: String]>("notchVisualizerAppStyles", default: [:])
+    /// A slow idle ripple while a track is silent (intros, gaps) instead of flat bars.
+    static let notchVisualizerIdleMotion = Key<Bool>("notchVisualizerIdleMotion", default: true)
+    static let notchVisualizerEdgeGlow = Key<Bool>("notchVisualizerEdgeGlow", default: false)
+    static let performanceMode = Key<PerformanceMode>("performanceMode", default: .auto)
     static let notchVisualizerLyricAlbumColor = Key<Bool>("notchVisualizerLyricAlbumColor", default: false)
     static let enableSneakPeek = Key<Bool>("enableSneakPeek", default: false)
     static let sneakPeekStyles = Key<SneakPeekStyle>("sneakPeekStyles", default: .standard)
@@ -514,6 +556,8 @@ extension Defaults.Keys {
     static let selectedDownloadIconStyle = Key<DownloadIconStyle>("selectedDownloadIconStyle", default: DownloadIconStyle.onlyAppIcon)
 
     // MARK: OSD
+    /// Also closes macOS's own overlay when the volume changes from outside the keyboard (AirPods gestures, other apps).
+    static let osdHideNativeForDeviceChanges = Key<Bool>("osdHideNativeForDeviceChanges", default: true)
     static let osdReplacement = Key<Bool>(PreferenceCompatibility.migratedKeyName("osdReplacement", from: "hudReplacement"), default: false)
     static let inlineOSD = Key<Bool>(PreferenceCompatibility.migratedKeyName("inlineOSD", from: "inlineHUD"), default: false)
 
@@ -546,6 +590,12 @@ extension Defaults.Keys {
     static let downloadWatchBrowsers = Key<Bool>("downloadWatchBrowsers", default: true)
     static let downloadWatchFinder = Key<Bool>("downloadWatchFinder", default: true)
     static let downloadWatchAirDrop = Key<Bool>("downloadWatchAirDrop", default: true)
+    static let downloadWatchUploads = Key<Bool>("downloadWatchUploads", default: true)
+    static let downloadWatchTimeMachine = Key<Bool>("downloadWatchTimeMachine", default: true)
+    /// Drop every finished download on the shelf.
+    /// Moves finished browser downloads into Images / Documents / Archives… folders. Off by default.
+    static let downloadAutoSort = Key<Bool>("downloadAutoSort", default: false)
+    static let downloadAutoShelf = Key<Bool>("downloadAutoShelf", default: false)
 
     // MARK: Buddy
     static let buddyEnabled = Key<Bool>("buddyEnabled", default: true)
@@ -577,6 +627,11 @@ extension Defaults.Keys {
     /// 0.5 = twice as slow, 2 = twice as fast.
     static let notificationAnimationSpeed = Key<Double>("notificationAnimationSpeed", default: 1)
     /// Faint glow in the source app's icon colour around the pill.
+    /// Put verification codes from notifications on the clipboard.
+    static let notificationCopyCodes = Key<Bool>("notificationCopyCodes", default: true)
+    /// Clear a copied code after this many seconds if nothing else was copied (0 = never).
+    static let notificationCodeClearSeconds = Key<Int>("notificationCodeClearSeconds", default: 60)
+    static let notificationRipple = Key<Bool>("notificationRipple", default: true)
     static let notificationTint = Key<Bool>("notificationTint", default: true)
     static let notificationSound = Key<Bool>("notificationSound", default: false)
     static let notificationHaptic = Key<Bool>("notificationHaptic", default: true)
@@ -587,6 +642,14 @@ extension Defaults.Keys {
     static let notificationFocusBehavior = Key<NotificationFocusBehavior>("notificationFocusBehavior", default: .quiet)
     /// Banner when AirPods, speakers or a headset connect or disconnect.
     static let deviceBanners = Key<Bool>("deviceBanners", default: true)
+    static let deviceLowBattery = Key<Bool>("deviceLowBattery", default: true)
+    static let deviceChime = Key<Bool>("deviceChime", default: false)
+    /// Restore each output's own volume when it becomes the output again.
+    static let deviceRememberVolume = Key<Bool>("deviceRememberVolume", default: false)
+    /// Last volume per output device UID.
+    /// Learned battery drain (%/hour) per device name, so "works for about…" is known right after connecting.
+    static let deviceDrainRates = Key<[String: Double]>("deviceDrainRates", default: [:])
+    static let deviceVolumes = Key<[String: Double]>("deviceVolumes", default: [:])
     static let notificationMusicInterplay = Key<Bool>("notificationMusicInterplay", default: true)
     static let notificationsFromAllApps = Key<Bool>("notificationsFromAllApps", default: false)
     static let notificationAllowedApps = Key<Set<String>>(
@@ -594,13 +657,14 @@ extension Defaults.Keys {
         default: []
     )
     static let enableGradient = Key<Bool>("enableGradient", default: false)
+    static let osdStyle = Key<OSDStyle>("osdStyle", default: .card)
     static let systemEventIndicatorShadow = Key<Bool>("systemEventIndicatorShadow", default: false)
     static let systemEventIndicatorUseAccent = Key<Bool>("systemEventIndicatorUseAccent", default: false)
     static let showOpenNotchOSD = Key<Bool>(PreferenceCompatibility.migratedKeyName("showOpenNotchOSD", from: "showOpenNotchHUD"), default: true)
     static let showOpenNotchOSDPercentage = Key<Bool>(PreferenceCompatibility.migratedKeyName("showOpenNotchOSDPercentage", from: "showOpenNotchHUDPercentage"), default: true)
     static let showClosedNotchOSDPercentage = Key<Bool>(PreferenceCompatibility.migratedKeyName("showClosedNotchOSDPercentage", from: "showClosedNotchHUDPercentage"), default: false)
     // Option key modifier behaviour for media keys
-    static let optionKeyAction = Key<OptionKeyAction>("optionKeyAction", default: OptionKeyAction.openSettings)
+    static let optionKeyAction = Key<OptionKeyAction>("optionKeyAction", default: OptionKeyAction.fineSteps)
     // Brightness/volume/keyboard source selection
     static let osdBrightnessSource = Key<OSDControlSource>("osdBrightnessSource", default: .builtin)
     static let osdVolumeSource = Key<OSDControlSource>("osdVolumeSource", default: .builtin)
@@ -615,6 +679,15 @@ extension Defaults.Keys {
     static let expandedDragDetection = Key<Bool>("expandedDragDetection", default: true)
     static let reverseShelfOrdering = Key<Bool>("reverseShelfOrdering", default: false)
     static let clipboardHistoryEnabled = Key<Bool>("clipboardHistoryEnabled", default: true)
+    /// Keep the history (encrypted) across launches.
+    static let clipboardPersist = Key<Bool>("clipboardPersist", default: false)
+    static let clipboardMaxEntries = Key<Int>("clipboardMaxEntries", default: 50)
+    /// Bundle IDs whose copies are never recorded.
+    static let clipboardExcludedApps = Key<Set<String>>("clipboardExcludedApps", default: [])
+    /// Unpinned entries older than this many minutes are dropped (0 = keep).
+    static let clipboardAutoClearMinutes = Key<Int>("clipboardAutoClearMinutes", default: 0)
+    /// Ctrl+Opt+1…9 pastes the matching entry.
+    static let clipboardQuickPaste = Key<Bool>("clipboardQuickPaste", default: true)
     static let shelfMode = Key<String>("shelfMode", default: "files")
 
     // MARK: Calendar

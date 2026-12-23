@@ -79,9 +79,14 @@ struct NotificationDropHost: View {
     @Default(.notificationAnimationSpeed) private var speed
     @Default(.notificationTint) private var tintEnabled
     @Default(.notificationSound) private var soundEnabled
+    @Default(.deviceChime) private var deviceChime
     @Default(.notificationHaptic) private var hapticEnabled
     @Default(.notificationMusicInterplay) private var musicInterplay
     @Default(.notificationDrop) private var dropForNotifications
+    @Default(.notificationRipple) private var rippleEnabled
+    @ObservedObject private var codes = OTPCodeCopier.shared
+    @State private var rippleStart: Date?
+    @State private var rippleStyle = RippleStyle.forApp(nil)
 
     @State private var displayed: NotchBanner?
     @State private var progress: CGFloat = 0
@@ -130,6 +135,17 @@ struct NotificationDropHost: View {
                         .opacity(0.45 * Double(min(max(progress, 0), 1)) * Double(1 - pull))
                         .offset(y: gap + 8)
                         .allowsHitTesting(false)
+                }
+
+                if rippleEnabled, let rippleStart, !retracting {
+                    // Centred on the settled pill, behind the liquid.
+                    NotificationRippleView(
+                        style: rippleStyle, color: tint ?? .white, pillSize: Self.pillSize, start: rippleStart
+                    )
+                    .frame(width: Self.pillSize.width + 2 * NotificationRippleView.reach,
+                           height: Self.pillSize.height + 2 * NotificationRippleView.reach)
+                    .offset(y: gap - NotificationRippleView.reach)
+                    .id(rippleStart)
                 }
 
                 GooDrop(
@@ -206,7 +222,9 @@ struct NotificationDropHost: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    if let line = n.body ?? n.subtitle {
+                    if let code = n.otpCode, Defaults[.notificationCopyCodes] {
+                        CodeChip(code: code, copied: codes.copiedIDs.contains(n.id))
+                    } else if let line = n.body ?? n.subtitle {
                         Text(line)
                             .font(.system(size: 12))
                             .foregroundStyle(.white.opacity(0.7))
@@ -292,22 +310,40 @@ struct NotificationDropHost: View {
         landTask = Task {
             try? await Task.sleep(for: .seconds(isNew ? t(0.38) : t(0.1)))
             guard !Task.isCancelled else { return }
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                rippleStyle = Self.rippleStyle(for: banner)
+                rippleStart = Date()
+            }
             if !silent {
                 if hapticEnabled {
                     NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                 }
-                if soundEnabled, let sound = NSSound(named: "Pop") {
+                if case .device(let device) = banner.content, deviceChime {
+                    DeviceChime.play(for: device)
+                } else if soundEnabled, let sound = NSSound(named: "Pop") {
                     sound.volume = 0.35
                     sound.play()
                 }
             }
-            if musicInterplay { NotchPulse.shared.kickPending = true }
+            if musicInterplay {
+                NotchPulse.shared.kickPending = true
+                NotchPulse.shared.notificationFlashAt = Date()
+            }
+        }
+    }
+
+    private static func rippleStyle(for banner: NotchBanner) -> RippleStyle {
+        switch banner.content {
+        case .notification(let n): RippleStyle.forApp(n.bundleID)
+        case .device: RippleStyle(shape: .rings, count: 3, duration: 1.2, amplitude: 0)
+        case .custom: RippleStyle(shape: .pulse, count: 1, duration: 1.5, amplitude: 0)
         }
     }
 
     private func retract() {
         guard displayed != nil else { return }
         landTask?.cancel()
+        rippleStart = nil
         retracting = true
         BannerHitPanel.shared.hide()
         withAnimation(.easeOut(duration: t(0.22))) { contentVisible = false }
@@ -323,6 +359,12 @@ struct NotificationDropHost: View {
     }
 
     private func activate(_ banner: NotchBanner) {
+        if case .device(let device) = banner.content {
+            // A device banner's tap is a shortcut to the sound-output menu (and Find My).
+            center.dismiss(id: banner.id)
+            DeviceOutputMenu.show(for: device)
+            return
+        }
         if let custom = banner.custom {
             center.dismiss(id: banner.id)
             CustomBannerActions.perform(custom)
@@ -339,3 +381,27 @@ struct NotificationDropHost: View {
     }
 }
 
+
+/// The verification code, ready to paste: "482 910 · Copied".
+private struct CodeChip: View {
+    let code: String
+    let copied: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(OTPCodeCopier.display(code))
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white)
+            Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
+                .font(.system(size: 11))
+                .foregroundStyle(copied ? Color.green : .white.opacity(0.7))
+            Text(copied ? "Copied" : "Code")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(.white.opacity(0.14)))
+        .animation(.smooth(duration: 0.2), value: copied)
+    }
+}

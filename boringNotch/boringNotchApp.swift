@@ -213,6 +213,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsWindowController.shared.setCamera(camera)
         migrateDisplayModeIfNeeded()
         DeviceConnectionMonitor.shared.start()
+        DeviceVolumeMemory.shared.start()
+        PerformanceGovernor.shared.start()
+        EdgeGlowController.shared.start()
+        CardOSDController.shared.start()
+        #if DEBUG
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.boringNotch.debugOpenSettingsTab"), object: nil, queue: .main) { _ in
+            SettingsWindowController.shared.showWindow()
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.boringNotch.debugOSD"), object: nil, queue: .main) { note in
+            let kind = note.userInfo?["type"] as? String ?? "volume"
+            let value = CGFloat(Double(note.userInfo?["value"] as? String ?? "") ?? 0.5)
+            BoringViewCoordinator.shared.toggleSneakPeek(status: true, type: kind == "brightness" ? .brightness : .volume, value: value)
+        }
+        #endif
         TaskManager.shared.start()
         BuddyMenuBarController.shared.start()
         BuddyAppWatcher.shared.start()
@@ -371,12 +385,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Existing users see the feature tour once after an update; Settings
         // can reopen it any time.
-        observers.append(NotificationCenter.default.addObserver(forName: .showFeatureTour, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.presentFeatureTour() }
+        observers.append(NotificationCenter.default.addObserver(forName: .showFeatureTour, object: nil, queue: .main) { [weak self] note in
+            let whatsNew = (note.userInfo?["whatsNew"] as? Bool) ?? false
+            MainActor.assumeIsolated { self?.presentFeatureTour(whatsNewOnly: whatsNew) }
         })
         if !coordinator.firstLaunch, Defaults[.featureTourSeen] < FeatureTour.version {
+            // Someone who has seen the tour before only needs the pages added since.
+            let seenBefore = Defaults[.featureTourSeen] > 0
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-                self?.presentFeatureTour()
+                self?.presentFeatureTour(whatsNewOnly: seenBefore)
             }
         }
 
@@ -461,14 +478,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor
-    private func presentFeatureTour() {
+    private func presentFeatureTour(whatsNewOnly: Bool) {
         // A finished onboarding window keeps its old state; start fresh.
         onboardingWindowController?.close()
         onboardingWindowController = nil
-        showOnboardingWindow(step: .featureTour)
+        showOnboardingWindow(step: .featureTour, whatsNewOnly: whatsNewOnly)
     }
 
-    private func showOnboardingWindow(step: OnboardingStep = .welcome) {
+    private func showOnboardingWindow(step: OnboardingStep = .welcome, whatsNewOnly: Bool = false) {
         if onboardingWindowController == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 400, height: 600),
@@ -485,6 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 rootView: OnboardingView(
                     step: step,
                     tourOnly: step == .featureTour,
+                    whatsNewOnly: whatsNewOnly,
                     updater: SoftwareUpdateStore.updater,
                     onFinish: {
                         window.orderOut(nil)

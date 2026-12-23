@@ -17,6 +17,19 @@ struct SystemEventIndicatorModifier: View {
     var sendEventBack: (CGFloat) -> Void
 
     var body: some View {
+        switch Defaults[.osdStyle] {
+        case .card:
+            EmptyView()
+        case .segments:
+            SegmentedOSD(eventType: eventType, value: $value, icon: icon, accent: accent, sendEventBack: sendEventBack)
+        case .pill:
+            PillOSD(eventType: eventType, value: $value, icon: icon, accent: accent, sendEventBack: sendEventBack)
+        case .classic:
+            classicBody
+        }
+    }
+
+    private var classicBody: some View {
         HStack(spacing: 14) {
             OSDIconView(eventType: eventType, icon: icon, value: value, accent: accent)
             if eventType != .mic {

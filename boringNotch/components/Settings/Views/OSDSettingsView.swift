@@ -14,6 +14,7 @@ struct OSDSettings: View {
     @Default(.osdReplacement) private var osdReplacementDefault
     @Default(.showOpenNotchOSD) private var showOpenNotchOSDDefault
     @Default(.optionKeyAction) private var optionKeyActionDefault
+    @Default(.osdStyle) private var osdStyleDefault
     @Default(.osdBrightnessSource) private var osdBrightnessSourceDefault
     @Default(.osdVolumeSource) private var osdVolumeSourceDefault
     @State private var isAccessibilityAuthorized = true
@@ -30,6 +31,10 @@ struct OSDSettings: View {
                     Defaults.Toggle(key: .inlineOSD) {
                         Text("Use inline style")
                     }
+                    Defaults.Toggle(key: .osdHideNativeForDeviceChanges) {
+                        Text("Hide macOS volume overlay for AirPods and other devices")
+                    }
+                    HelpText("Volume changes from AirPods gestures or other apps show here. With this on, macOS's own overlay is closed right after it appears (this quits the system's OSDUIHelper, which restarts by itself), so it may flash for a moment.")
                 }
             }
 
@@ -110,6 +115,11 @@ struct OSDSettings: View {
                 }
 
                 Section(header: Text("Appearance")) {
+                    Picker("Style", selection: $osdStyleDefault) {
+                        ForEach(OSDStyle.allCases) { style in
+                            Text(style.localizedString).tag(style)
+                        }
+                    }
                     Defaults.Toggle(key: .enableGradient) {
                         Text("Enable gradient")
                     }
@@ -141,7 +151,7 @@ struct OSDSettings: View {
                             Text(action.localizedString).tag(action)
                         }
                     }
-                    HelpText("Define what happens when you hold the Option key while pressing media keys.")
+                    HelpText("What holding Option (⌥) does while pressing volume or brightness keys. “Finer steps” makes each press a quarter as big.")
                 }
             }
         }

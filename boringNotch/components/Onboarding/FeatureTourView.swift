@@ -13,7 +13,9 @@ import SwiftUI
 
 enum FeatureTour {
     /// Bump when new tour pages are added so existing users see them once.
-    static let version = 1
+    /// Each page records the version that introduced it (`since`), so an update
+    /// shows only what is new.
+    static let version = 3
 }
 
 private struct TourPage: Identifiable {
@@ -25,13 +27,23 @@ private struct TourPage: Identifiable {
     let tryTitle: LocalizedStringKey?
     let tryAction: (() -> Void)?
     var showsBuddy = false
+    /// The tour version that introduced this page.
+    var since = 1
+    /// A live mock-up shown in place of the icon.
+    var preview: AnyView?
 }
 
 struct FeatureTourView: View {
+    /// Pages introduced up to this version are skipped (0 = the full tour).
+    var sinceVersion = 0
     let onDone: () -> Void
     @State private var index = 0
 
     private var pages: [TourPage] {
+        allPages.filter { $0.since > sinceVersion }
+    }
+
+    private var allPages: [TourPage] {
         [
             TourPage(id: "toast", symbol: "music.note", tint: .pink,
                      title: "Song-change toast",
@@ -57,6 +69,46 @@ struct FeatureTourView: View {
                      title: "Meet your buddy",
                      text: "A little potato lives in your menu bar. He walks around, sits on the edge, fishes, reads, naps in his little bed at night and dances to your music. Click him to say hi. You can rename him, recolour him or turn him off in Settings.",
                      tryTitle: nil, tryAction: nil, showsBuddy: true),
+            TourPage(id: "downloads2", symbol: "arrow.down.to.line.circle.fill", tint: .cyan,
+                     title: "A Downloads tab on the shelf",
+                     text: "Open the shelf's Downloads tab to see speed and time left, cancel a transfer, and drag the finished file out. Reveal it, move it, compress it or AirDrop it in one click. Time Machine backups and iCloud uploads show up too.",
+                     tryTitle: "Show me", tryAction: { DownloadWatcher.shared.runDemo() }, since: 2),
+            TourPage(id: "dropactions", symbol: "square.stack.3d.up.fill", tint: .mint,
+                     title: "Drop a file, pick an action",
+                     text: "The “Copy path” zone now keeps going after the drop: copy a Markdown link, AirDrop it, zip it, or move it to a folder.",
+                     tryTitle: nil, tryAction: nil, since: 2),
+            TourPage(id: "clipboard", symbol: "list.clipboard.fill", tint: .indigo,
+                     title: "A smarter clipboard",
+                     text: "Search your history, pin what you keep reusing, and right-click to clean up a link, a colour or some JSON. ⌃⌥1–9 pastes an entry straight away. History can be remembered across launches, sealed with a key from your Keychain.",
+                     tryTitle: nil, tryAction: nil, since: 2),
+            TourPage(id: "devices", symbol: "airpodspro", tint: .purple,
+                     title: "Devices that keep you posted",
+                     text: "Tap a device banner to choose the sound output. You'll get a heads-up at 20% and 10% battery, a chime that fits the device, and each output can remember its own volume.",
+                     tryTitle: "Show me", tryAction: { DeviceConnectionMonitor.shared.showTest() }, since: 2),
+            TourPage(id: "shortcuts", symbol: "mic.fill", tint: .red,
+                     title: "Ask Siri, Spotlight or Shortcuts",
+                     text: "“Add a task in Boring Notch”, “Complete a task”, or “What's left?” work from Spotlight, Siri and the Shortcuts app.",
+                     tryTitle: nil, tryAction: nil, since: 2),
+            TourPage(id: "coverviz", symbol: "waveform", tint: .pink,
+                     title: "A visualizer that wears the cover",
+                     text: "Each bar takes the colour of the part of the album art above it. Dark covers keep it calm, bright ones push it harder, and the colours melt into the next song's cover when the track changes. Turn on “Show the cover through the bars” to see the art itself.",
+                     tryTitle: nil, tryAction: nil, since: 3, preview: AnyView(CoverBarsPreview())),
+            TourPage(id: "glow3", symbol: "sun.max.fill", tint: .orange,
+                     title: "A glow that fades into nothing",
+                     text: "The ambient glow along the top of the screen now falls off smoothly on every side, in any colour. Fast songs make it livelier, drops flare it, and a notification gives it a quick flash.",
+                     tryTitle: nil, tryAction: nil, since: 3, preview: AnyView(GlowPreview())),
+            TourPage(id: "dropzone3", symbol: "square.stack.3d.up.fill", tint: .mint,
+                     title: "Drop a file, see what you can do",
+                     text: "The Copy path zone now grows over the shelf and labels every action. Convert images (HEIC to JPEG, resize), merge PDFs, and press Undo if you move or convert something by mistake.",
+                     tryTitle: nil, tryAction: nil, since: 3, preview: AnyView(DropActionsPreview())),
+            TourPage(id: "devices3", symbol: "airpodspro", tint: .purple,
+                     title: "How long will they last?",
+                     text: "Device banners learn how fast each device drains and say how long it should work, right when it connects. You'll also hear when each earbud and the case reach 100%.",
+                     tryTitle: "Show me", tryAction: { DeviceConnectionMonitor.shared.showTest() }, since: 3, preview: AnyView(DeviceTimePreview())),
+            TourPage(id: "visualizer2", symbol: "waveform.path", tint: .pink,
+                     title: "A visualizer that feels the music",
+                     text: "It learns the tempo and keeps the rhythm, flashes on drops, can pick its own style for each song, and fills lyrics word by word. Add a soft screen-edge glow if you like. It eases off by itself on battery.",
+                     tryTitle: nil, tryAction: nil, since: 2),
         ]
     }
 
@@ -66,10 +118,22 @@ struct FeatureTourView: View {
         VStack(spacing: 18) {
             Spacer(minLength: 12)
 
+            if sinceVersion > 0 {
+                Text("What's new")
+                    .font(.caption.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Color.effectiveAccent)
+            }
+
             if page.showsBuddy {
                 BuddyPreview(height: 32)
                     .frame(width: 280)
                     .transition(.opacity)
+            } else if let preview = page.preview {
+                preview
+                    .frame(height: 100)
+                    .id(page.id)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
             } else {
                 Image(systemName: page.symbol)
                     .font(.system(size: 62))

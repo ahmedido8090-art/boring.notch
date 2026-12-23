@@ -427,6 +427,37 @@ extension XPCHelperClient {
         }
     }
 
+    nonisolated func hideSystemVolumeBubble() async {
+        let service = await MainActor.run { ensureRemoteService() }
+        _ = try? await service.withContinuation { service, continuation in
+            service.hideSystemVolumeBubble()
+            continuation.resume(returning: ())
+        }
+    }
+
+    nonisolated func dismissNativeVolumeOSD() async {
+        let service = await MainActor.run { ensureRemoteService() }
+        _ = try? await service.withContinuation { service, continuation in
+            service.dismissNativeVolumeOSD()
+            continuation.resume(returning: ())
+        }
+    }
+
+    /// nil = unavailable. `percent` is nil while Time Machine is running without a figure yet.
+    nonisolated func timeMachineStatus() async -> (running: Bool, percent: Double?)? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let value: [String: NSNumber]? = try await service.withContinuation { service, continuation in
+                service.timeMachineStatus { continuation.resume(returning: $0) }
+            }
+            guard let value, let running = value["running"] else { return nil }
+            let percent = value["percent"]?.doubleValue ?? -1
+            return (running.boolValue, percent >= 0 ? min(percent, 1) : nil)
+        } catch {
+            return nil
+        }
+    }
+
     /// nil = not connected / lookup failed; empty = connected, no battery info.
     nonisolated func bluetoothBattery(forDeviceNamed name: String) async -> [String: Int]? {
         do {

@@ -22,6 +22,9 @@ struct NotificationSettingsView: View {
     @Default(.notificationHideContentApps) private var hideContentApps
     @ObservedObject private var notificationManager = SystemNotificationManager.shared
     @Default(.notificationAllowedApps) private var allowedApps
+    @Default(.deviceBanners) private var deviceBanners
+    @Default(.notificationCopyCodes) private var copyCodes
+    @Default(.notificationCodeClearSeconds) private var codeClearSeconds
     @State private var isAccessibilityAuthorized = true
 
     private var selectedApps: [NotificationApp] {
@@ -79,20 +82,49 @@ struct NotificationSettingsView: View {
                 Defaults.Toggle(key: .deviceBanners) {
                     Text("Show when a device connects")
                 }
+                Group {
+                    Defaults.Toggle(key: .deviceLowBattery) { Text("Warn at 20% and 10% battery, and when fully charged") }
+                    Defaults.Toggle(key: .deviceChime) { Text("Play a chime that matches the device") }
+                    Defaults.Toggle(key: .deviceRememberVolume) { Text("Remember the volume for each output") }
+                }
+                .disabled(!deviceBanners)
                 Button("Send test device banner") {
                     DeviceConnectionMonitor.shared.showTest()
                 }
             } header: {
                 Text("Devices")
             } footer: {
-                Text("AirPods, Bluetooth speakers and USB headsets, with battery levels where the device reports them.")
+                Text("AirPods, Bluetooth speakers and USB headsets, with battery levels where the device reports them. Tap a device banner to pick the sound output. Battery is checked every 5 minutes while a Bluetooth device is connected; earbuds in their case aren't connected, so the case can't be watched.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Defaults.Toggle(key: .notificationCopyCodes) {
+                    SettingLabel("Copy verification codes", info: "A one-time code in a notification goes on the clipboard and shows as a chip in the banner. It's marked as concealed, so clipboard history skips it.")
+                }
+                Picker("Clear the code after", selection: $codeClearSeconds) {
+                    Text("30 seconds").tag(30)
+                    Text("1 minute").tag(60)
+                    Text("5 minutes").tag(300)
+                    Text("Never").tag(0)
+                }
+                .disabled(!copyCodes)
+                Button("Send test code notification") {
+                    SystemNotificationManager.shared.showTest(
+                        app: "Messages", bundleID: "com.apple.MobileSMS", title: "Bank",
+                        body: "Your verification code is 482910. Don't share it.")
+                }
+            } header: {
+                Text("Verification codes")
             }
 
             Section("Animation") {
                 Defaults.Toggle(key: .notificationTint) {
                     Text("Tint with the app's colour")
+                }
+                Defaults.Toggle(key: .notificationRipple) {
+                    SettingLabel("Ripple when the drop lands", info: "Each app gets its own waveform: soft rings for chats, a swell for mail, a wave for work tools. Skipped with Reduce Motion.")
                 }
                 HStack {
                     Text("Speed")

@@ -28,7 +28,7 @@ import Defaults
 import Foundation
 
 struct DeviceBanner: Equatable {
-    enum Event: Equatable { case connected, disconnected }
+    enum Event: Equatable { case connected, disconnected, lowBattery, charged }
 
     struct Battery: Equatable {
         var left: Int?
@@ -39,6 +39,15 @@ struct DeviceBanner: Equatable {
         var isEmpty: Bool { left == nil && right == nil && caseLevel == nil && main == nil }
     }
 
+    /// The readings as the battery tracker wants them.
+    var levels: [String: Int] {
+        var result: [String: Int] = [:]
+        for (key, value) in [("left", battery.left), ("right", battery.right), ("case", battery.caseLevel), ("main", battery.main)] {
+            if let value { result[key] = value }
+        }
+        return result
+    }
+
     let event: Event
     let name: String
     /// SF Symbol for the device.
@@ -46,6 +55,10 @@ struct DeviceBanner: Equatable {
     /// Where the sound went (disconnects only).
     let fallbackOutput: String?
     var battery: Battery
+    /// For low-battery banners: a guess from the drain rate.
+    var minutesLeft: Int?
+    /// For charge-complete banners: which parts reached 100%.
+    var chargedParts: [String] = []
 }
 
 /// A banner that is not a system notification or a device: the track-change

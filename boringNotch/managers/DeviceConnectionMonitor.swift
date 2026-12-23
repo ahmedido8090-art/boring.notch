@@ -31,6 +31,10 @@ final class DeviceConnectionMonitor {
     private var lastShown: [String: Date] = [:]
     private var batteryTasks: [String: Task<Void, Never>] = [:]
     private var disconnectTasks: [String: Task<Void, Never>] = [:]
+    private var trackers: [String: DeviceBatteryTracker] = [:]
+    /// How often connected Bluetooth devices are asked for their battery.
+    /// Each read runs system_profiler, so this stays leisurely.
+    private static let batteryPollInterval: Duration = .seconds(300)
     private var listenerBlock: AudioObjectPropertyListenerBlock?
 
     private init() {}
@@ -85,6 +89,13 @@ final class DeviceConnectionMonitor {
             Task { @MainActor in self?.showTest(disconnect: disconnect) }
         }
         #endif
+
+        Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.batteryPollInterval)
+                await self?.pollBatteries()
+            }
+        }
 
         routes.refreshDevices()
     }
@@ -176,6 +187,10 @@ final class DeviceConnectionMonitor {
                 let levels = await XPCHelperClient.shared.bluetoothBattery(forDeviceNamed: device.name)
                 guard !Task.isCancelled else { return }
                 if let levels, !levels.isEmpty {
+                    _ = self.evaluate(levels, for: device.name)
+                    banner.minutesLeft = DeviceBatteryTracker.primaryLevel(levels).flatMap {
+                        DeviceBatteryTracker.minutes(level: $0, rate: self.trackers[device.name]?.learnedRate)
+                    }
                     banner.battery = .init(
                         left: levels["left"], right: levels["right"],
                         caseLevel: levels["case"], main: levels["main"]
@@ -187,8 +202,21 @@ final class DeviceConnectionMonitor {
         }
     }
 
+    /// Feeds a reading to the device's tracker (created with its remembered drain rate) and saves any
+    /// newly learned rate to disk.
+    private func evaluate(_ levels: [String: Int], for name: String) -> DeviceBatteryTracker.Alert? {
+        var tracker = trackers[name] ?? DeviceBatteryTracker(learnedRate: Defaults[.deviceDrainRates][name])
+        let alert = tracker.evaluate(levels)
+        trackers[name] = tracker
+        if let rate = tracker.learnedRate, Defaults[.deviceDrainRates][name] != rate {
+            Defaults[.deviceDrainRates][name] = rate
+        }
+        return alert
+    }
+
     private func disconnected(_ device: AudioOutputDevice) {
         batteryTasks.removeValue(forKey: device.name)?.cancel()
+        trackers.removeValue(forKey: device.name)
         guard shouldShow(name: device.name, event: "disconnected") else { return }
         // The list changes before macOS has moved the default output, so
         // reading it now still names the device that just left ("sound moved
@@ -213,6 +241,31 @@ final class DeviceConnectionMonitor {
         }
     }
 
+    // MARK: Battery alerts
+
+    private func pollBatteries() async {
+        guard Defaults[.deviceBanners], Defaults[.deviceLowBattery], let known else { return }
+        for (name, device) in known where Self.isBluetooth(device) {
+            guard let levels = await XPCHelperClient.shared.bluetoothBattery(forDeviceNamed: name), !levels.isEmpty else { continue }
+            let alert = evaluate(levels, for: name)
+            guard let alert else { continue }
+            var minutesLeft: Int?
+            var event = DeviceBanner.Event.lowBattery
+            var parts: [String] = []
+            switch alert {
+            case .low(_, let estimate): minutesLeft = estimate
+            case .charged(let charged): event = .charged; parts = charged
+            }
+            let banner = DeviceBanner(
+                event: event, name: name, symbol: device.iconName,
+                fallbackOutput: nil,
+                battery: .init(left: levels["left"], right: levels["right"], caseLevel: levels["case"], main: levels["main"]),
+                minutesLeft: minutesLeft, chargedParts: parts
+            )
+            submit(banner, id: Self.bannerID(name) + ":battery")
+        }
+    }
+
     /// Drops repeats of the same event inside a few seconds (flapping links).
     private func shouldShow(name: String, event: String) -> Bool {
         let key = "\(name)|\(event)"
@@ -229,8 +282,8 @@ final class DeviceConnectionMonitor {
         center.submit(NotchBanner(
             id: id,
             content: .device(device),
-            priority: device.event == .connected ? .normal : .low,
-            duration: duration ?? (device.event == .connected ? (hasBattery ? 5 : 4) : 3.5),
+            priority: device.event == .disconnected ? .low : .normal,
+            duration: duration ?? (device.event == .disconnected ? 3.5 : (hasBattery ? 5 : 4)),
             requeueIfPreempted: false
         ))
     }

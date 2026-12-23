@@ -8,6 +8,7 @@
 import AppKit
 import Combine
 import CoreAudio
+import Defaults
 import Foundation
 
 final class VolumeManager: NSObject, ObservableObject {
@@ -118,6 +119,9 @@ final class VolumeManager: NSObject, ObservableObject {
         }
     }
 
+    /// When we last wrote the volume ourselves, so the echo from CoreAudio isn't mistaken for an outside change.
+    private var lastOwnChange = Date.distantPast
+
     @MainActor func setAbsolute(_ value: Float32) {
         commit(target: max(0, min(1, value)))
     }
@@ -132,6 +136,7 @@ final class VolumeManager: NSObject, ObservableObject {
             softwareMuted = false
             enqueueHardwareMute(false)
         }
+        lastOwnChange = Date()
         publish(volume: target, muted: target > 0 ? false : isMuted, touchDate: true)
         if target == 0 && !isMuted {
             // Historical behavior: driving volume to zero engages mute.
@@ -277,7 +282,26 @@ final class VolumeManager: NSObject, ObservableObject {
             (volume != nil && abs(volume! - rawVolume) > 0.0005) || effectiveMuted != isMuted
         // The initial fetch arms change detection without touching the date;
         // only later device-reported changes bring the OSD up.
-        if changed && didInitialFetch { lastChangeAt = Date() }
+        if changed && didInitialFetch {
+            lastChangeAt = Date()
+            // A change we didn't make (AirPods gesture, another app): show the notch's own
+            // overlay for it too, and optionally close macOS's.
+            if Date().timeIntervalSince(lastOwnChange) > 0.6 && Defaults[.osdReplacement] {
+                let shown = CGFloat(effectiveMuted ? 0 : (volume ?? rawVolume))
+                NotchUIEventBus.events.send(.sneakPeek(type: .volume, value: shown))
+                if Defaults[.osdHideNativeForDeviceChanges] {
+                    // macOS draws its overlay a beat after the change and restarts the helper on
+                    // demand, so close it a few times over the next half second.
+                    Task { await XPCHelperClient.shared.hideSystemVolumeBubble() }
+                    Task {
+                        for delay in [0.0, 0.12, 0.3, 0.55] {
+                            try? await Task.sleep(for: .seconds(delay))
+                            await XPCHelperClient.shared.dismissNativeVolumeOSD()
+                        }
+                    }
+                }
+            }
+        }
         if let volume { rawVolume = volume }
         isMuted = effectiveMuted
         didInitialFetch = true

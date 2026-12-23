@@ -71,6 +71,12 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func setNotificationFilter(_ bundleIDs: [String], allApps: Bool)
     /// nil when macOS' Focus database can't be read (no Full Disk Access).
     func focusModeActive(with reply: @escaping (NSNumber?) -> Void)
+    /// `tmutil status`, boiled down: ["running": 0/1, "percent": 0…1 or -1 when unknown].
+    func timeMachineStatus(with reply: @escaping ([String: NSNumber]?) -> Void)
+    /// Quits macOS's own volume overlay (OSDUIHelper) so only the notch one shows. launchd restarts it on demand.
+    func dismissNativeVolumeOSD()
+    /// Moves macOS's AirPods/device volume bubble (a MenuBarAgent window) off-screen for as long as it lasts.
+    func hideSystemVolumeBubble()
     /// Battery levels (0–100) of a connected Bluetooth device, keyed
     /// "left", "right", "case" or "main". Empty when the device reports none;
     /// nil when it isn't connected or the lookup failed.
