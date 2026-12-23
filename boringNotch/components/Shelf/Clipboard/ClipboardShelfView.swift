@@ -165,6 +165,11 @@ private struct ClipCard: View {
                             .buttonStyle(.plain)
                             .help("Copy text from image")
                     }
+                    if let first = actions.first {
+                        Button { ClipActions.run(first) } label: { Image(systemName: first.symbol).font(.system(size: 13)) }
+                            .buttonStyle(.plain)
+                            .help(first.title)
+                    }
                     if let url = openableURL {
                         Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "arrow.up.right.circle.fill").font(.system(size: 13)) }
                             .buttonStyle(.plain)
@@ -201,8 +206,20 @@ private struct ClipCard: View {
                 }
             }
         }
+        if !actions.isEmpty {
+            Divider()
+            ForEach(actions) { action in
+                Button { ClipActions.run(action) } label: { Label(action.title, systemImage: action.symbol) }
+            }
+        }
         Divider()
         Button("Delete", role: .destructive) { ClipboardHistory.shared.remove(entry) }
+    }
+
+    /// Call, Maps, Track, Add to Calendar... for what was copied, when the feature is on.
+    private var actions: [ClipAction] {
+        guard FeatureFlag.actionChips.isEnabled, let text = entry.text else { return [] }
+        return ClipActions.detect(text)
     }
 
     private var openableURL: URL? {

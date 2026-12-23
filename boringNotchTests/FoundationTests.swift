@@ -5,6 +5,7 @@
 //  Settings migration, feature flags, activity priority and accessibility overrides.
 //
 
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import boringNotch
@@ -344,5 +345,79 @@ final class MediaAwarenessTests: XCTestCase {
         XCTAssertEqual(tracks.map(\.title), ["Song A", "Song A", "Song B"])
         XCTAssertEqual(tracks[2].duration, 0, "an unreadable length is 0, not a crash")
         XCTAssertEqual(LibraryTrackList.unique(tracks).count, 2, "same song, different capitalisation, once")
+    }
+}
+
+// MARK: Phase 5 — clipboard actions and image tools
+
+final class ClipActionAndImageToolTests: XCTestCase {
+    func testPhoneNumbersOfferCallMessageAndFaceTime() {
+        let ids = ClipActions.detect("+1 (415) 555-0132").map(\.id)
+        XCTAssertEqual(ids, ["call", "message", "facetime"])
+        XCTAssertTrue(ClipActions.detect("call me on 415 555 0132 around noon tomorrow if that works for you").filter { $0.id == "call" }.isEmpty,
+                      "a number inside a sentence is not a phone entry")
+    }
+
+    func testTrackingNumbersFindTheirCarrier() {
+        XCTAssertEqual(ClipActions.trackingURL(for: "1Z999AA10123456784")?.carrier, "UPS")
+        XCTAssertEqual(ClipActions.trackingURL(for: "9400 1000 0000 0000 0000 00")?.carrier, "USPS")
+        XCTAssertEqual(ClipActions.trackingURL(for: "AB123456789GB")?.carrier, "Royal Mail")
+        XCTAssertNil(ClipActions.trackingURL(for: "123456789012"), "a bare 12-digit number could be a phone number")
+        XCTAssertEqual(ClipActions.detect("1Z999AA10123456784").map(\.id), ["track"])
+    }
+
+    func testAddressesOfferMapsAndPastDatesDoNot() {
+        XCTAssertTrue(ClipActions.detect("1 Infinite Loop, Cupertino, CA 95014").contains { $0.id == "maps" })
+        let past = ClipActions.detect("March 3, 2001", now: Date())
+        XCTAssertFalse(past.contains { $0.id == "calendar" }, "a date that has gone is not worth an event")
+        let future = Calendar.current.date(byAdding: .day, value: 30, to: Date())!
+        let text = future.formatted(date: .long, time: .omitted)
+        XCTAssertTrue(ClipActions.detect(text).contains { $0.id == "calendar" }, text)
+    }
+
+    func testPlainTextAndLongTextOfferNothing() {
+        XCTAssertTrue(ClipActions.detect("just a note to myself").isEmpty)
+        XCTAssertTrue(ClipActions.detect(String(repeating: "word ", count: 200)).isEmpty)
+        XCTAssertTrue(ClipActions.detect("   ").isEmpty)
+    }
+
+    func testCalendarFileIsAWellFormedEvent() throws {
+        let data = ClipActions.icsData(start: Date(timeIntervalSince1970: 1_800_000_000), title: "Lunch, with; Sam", now: Date(timeIntervalSince1970: 0))
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix("BEGIN:VCALENDAR\r\n"))
+        XCTAssertTrue(text.contains("SUMMARY:Lunch\\, with\\; Sam"))
+        XCTAssertTrue(text.contains("DTSTART:20270115T080000Z"), text)
+        XCTAssertTrue(text.hasSuffix("END:VCALENDAR\r\n"))
+    }
+
+    @MainActor
+    func testStripMetadataRemovesLocationAndCompressShrinks() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("imagetools-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A noisy 600x400 JPEG with a GPS tag, so compression has something to remove.
+        let width = 600, height = 400
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        var rng = SplitMix64(seed: 3)
+        for i in 0..<pixels.count { pixels[i] = i % 4 == 3 ? 255 : UInt8(truncatingIfNeeded: rng.next()) }
+        let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let image = context.makeImage()!
+        let original = folder.appendingPathComponent("photo.jpg")
+        let sink = CGImageDestinationCreateWithURL(original as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(sink, image, [
+            kCGImageDestinationLossyCompressionQuality: 0.95,
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 37.33, kCGImagePropertyGPSLongitude: -122.03],
+        ] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(sink))
+        XCTAssertTrue(FileConverter.hasLocation(original), "the fixture really has a location")
+
+        let clean = try FileConverter.stripMetadata(original, in: folder)
+        XCTAssertFalse(FileConverter.hasLocation(clean))
+        XCTAssertEqual(clean.deletingPathExtension().lastPathComponent, "photo clean")
+
+        let small = try FileConverter.convert(original, to: .jpeg, maxPixels: nil, in: folder, suffix: " small", quality: 0.3)
+        let big = try FileManager.default.attributesOfItem(atPath: original.path)[.size] as! Int
+        let shrunk = try FileManager.default.attributesOfItem(atPath: small.path)[.size] as! Int
+        XCTAssertLessThan(shrunk, big)
     }
 }

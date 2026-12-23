@@ -100,6 +100,7 @@
 		167BAED66F0B2000FFB79C08 /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74416767BCD4D66C650FF5AF /* ClipboardHistory.swift */; };
 		1A8B65187F974EE9B7664F5C /* VisualEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0268933F488E47DFB58E48CF /* VisualEffectView.swift */; };
 		1B64D7D51DFD37F17912067E /* TaskIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B3A182AD7ACC02AF7739F2 /* TaskIntents.swift */; };
+		1FB7E2DBBEA4EA22DD337B56 /* ClipActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEF9EE5A80033AEF3DC48478 /* ClipActions.swift */; };
 		201C3E071A104384B8629328 /* AudioOutputRouteResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAD1670A870402D88BFFE47 /* AudioOutputRouteResolver.swift */; };
 		252A8A4A906F73804155F5A1 /* MusicExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE70140F5BBD23259B86BFED /* MusicExtras.swift */; };
 		290D6155876535C02448F289 /* VisualizerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50CC67B6BB52B700D734D27 /* VisualizerEngine.swift */; };
@@ -442,6 +443,7 @@
 		F3FBD0A640CEA9F6E7E16D7F /* DownloadSorter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DownloadSorter.swift; path = boringNotch/helpers/DownloadSorter.swift; sourceTree = SOURCE_ROOT; };
 		FBCBE57A2BD574C1E07F9CDF /* ActivityPriority.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ActivityPriority.swift; path = boringNotch/models/ActivityPriority.swift; sourceTree = SOURCE_ROOT; };
 		FE9B793A51F84DD33D256925 /* ArtworkAnalyzer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ArtworkAnalyzer.swift; path = boringNotch/helpers/ArtworkAnalyzer.swift; sourceTree = SOURCE_ROOT; };
+		FEF9EE5A80033AEF3DC48478 /* ClipActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClipActions.swift; path = boringNotch/helpers/ClipActions.swift; sourceTree = SOURCE_ROOT; };
 		FFA506850EF09CD8BF5DA9E4 /* DeviceConnectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionMonitor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -875,6 +877,7 @@
 				0690A5250A646030F11A1DBC /* MediaAwareness.swift */,
 				7FC83086D49D4A55C84040A5 /* CrossfadingImage.swift */,
 				A129C80CB4F52A8D697F68F3 /* LyricsPrefetcher.swift */,
+				FEF9EE5A80033AEF3DC48478 /* ClipActions.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1437,6 +1440,7 @@
 				8DB31574E5E3F9B069EEEC95 /* MediaAwareness.swift in Sources */,
 				943375EA1CEAFB45380E66A4 /* CrossfadingImage.swift in Sources */,
 				CCB6606B10A30F88E7458874 /* LyricsPrefetcher.swift in Sources */,
+				1FB7E2DBBEA4EA22DD337B56 /* ClipActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

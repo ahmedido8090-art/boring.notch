@@ -349,6 +349,8 @@ final class NotchWindowManager {
 
         detector.onDragEntersNotchRegion = { [weak self] in
             Task { @MainActor in
+                // "Open when dragging a file" can be switched off in Feature switches.
+                guard FeatureFlag.openOnDrag.isEnabled else { return }
                 self?.handleDragEntersNotchRegion(onScreen: screen)
             }
         }

@@ -185,12 +185,14 @@ struct SearchPanelView: View {
     @FocusState private var fieldFocused: Bool
     @State private var editing = false
     @State private var window: NSWindow?
+    @State private var quickLook = QuickLookService()
 
     var body: some View {
         VStack(spacing: 6) {
             searchField
             results
         }
+        .quickLookPresenter(using: quickLook)
         .padding(.horizontal, 8)
         .background(BannerWindowReader { window = $0 })
         .onAppear { model.refresh() }
@@ -258,7 +260,8 @@ struct SearchPanelView: View {
             list {
                 ForEach(model.hits) { hit in
                     row(symbol: hit.symbol, title: hit.title, detail: hit.source.title + (hit.detail.map { " · \($0)" } ?? ""),
-                        trailing: hit.pinID == nil ? nil : (hit.pinned ? "pin.fill" : "pin"), pinAction: { model.togglePin(hit) }) {
+                        trailing: hit.pinID == nil || !FeatureFlag.pinning.isEnabled ? nil : (hit.pinned ? "pin.fill" : "pin"),
+                        pinAction: { model.togglePin(hit) }, previewURL: previewURL(for: hit)) {
                         model.run(hit, vm: vm)
                     }
                 }
@@ -272,7 +275,17 @@ struct SearchPanelView: View {
             .onHover { vm.isHoveringScrollable = $0 }
     }
 
-    private func row(symbol: String, title: String, detail: String?, trailing: String?, pinAction: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+    /// Files can be previewed in place with Quick Look.
+    private func previewURL(for hit: SearchHit) -> URL? {
+        guard FeatureFlag.quickLook.isEnabled else { return nil }
+        switch hit.action {
+        case .open(let url), .reveal(let url): return url.isFileURL && FileManager.default.fileExists(atPath: url.path) ? url : nil
+        default: return nil
+        }
+    }
+
+    private func row(symbol: String, title: String, detail: String?, trailing: String?, pinAction: (() -> Void)? = nil,
+                     previewURL: URL? = nil, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.effectiveAccent)
             VStack(alignment: .leading, spacing: 0) {
@@ -280,6 +293,11 @@ struct SearchPanelView: View {
                 if let detail { Text(detail).font(.system(size: 10)).lineLimit(1).foregroundStyle(.white.opacity(NotchAccessibility.secondaryOpacity(0.55))) }
             }
             Spacer(minLength: 4)
+            if let previewURL {
+                Button { quickLook.show(urls: [previewURL]) } label: { Image(systemName: "eye").font(.system(size: 10)) }
+                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7))
+                    .help("Quick Look")
+            }
             if let trailing, let pinAction {
                 Button(action: pinAction) { Image(systemName: trailing).font(.system(size: 10)) }
                     .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7))

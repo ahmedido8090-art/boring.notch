@@ -18,6 +18,10 @@ enum ConversionOption: Equatable, Identifiable {
     case resize(maxPixels: Int)
     case imagesToPDF
     case mergePDFs
+    /// Same picture, smaller file: re-saves as JPEG (or keeps HEIC) at this quality percentage.
+    case compress(percent: Int)
+    /// Removes location, camera and other embedded data, keeping the picture the right way up.
+    case stripMetadata
 
     var id: String {
         switch self {
@@ -25,6 +29,8 @@ enum ConversionOption: Equatable, Identifiable {
         case .resize(let px): "resize-\(px)"
         case .imagesToPDF: "images-pdf"
         case .mergePDFs: "merge-pdf"
+        case .compress(let percent): "compress-\(percent)"
+        case .stripMetadata: "strip-metadata"
         }
     }
 
@@ -34,6 +40,8 @@ enum ConversionOption: Equatable, Identifiable {
         case .resize(let px): String(localized: "Resize to \(px) px wide or tall")
         case .imagesToPDF: String(localized: "Combine into one PDF")
         case .mergePDFs: String(localized: "Merge PDFs")
+        case .compress(let percent): String(localized: "Make smaller (quality \(percent)%)")
+        case .stripMetadata: String(localized: "Remove location and camera info")
         }
     }
 }
@@ -58,6 +66,9 @@ enum FileConverter {
             result += formats.filter { !(current.count == 1 && current.contains($0)) }.map { .imageFormat($0) }
             result += sizes.map { .resize(maxPixels: $0) }
             result.append(.imagesToPDF)
+            if FeatureFlag.imageTools.isEnabled {
+                result += [.compress(percent: 75), .compress(percent: 50), .stripMetadata]
+            }
         }
         if urls.count > 1, urls.allSatisfy(isPDF) { result.append(.mergePDFs) }
         return result
@@ -82,13 +93,22 @@ enum FileConverter {
                 return [try imagesToPDF(urls, in: folder)]
             case .mergePDFs:
                 return [try mergePDFs(urls, in: folder)]
+            case .compress(let percent):
+                return try urls.map { url in
+                    // PNG and friends are lossless, so shrinking means JPEG; HEIC and JPEG stay as they are.
+                    let source = type(of: url)
+                    let target: UTType = (source == .heic || source == .jpeg) ? source! : .jpeg
+                    return try convert(url, to: target, maxPixels: nil, in: folder, suffix: " small", quality: Double(percent) / 100)
+                }
+            case .stripMetadata:
+                return try urls.map { try stripMetadata($0, in: folder) }
             }
         }.value
     }
 
     // MARK: Implementations
 
-    static func convert(_ url: URL, to target: UTType, maxPixels: Int?, in folder: URL, suffix: String = "") throws -> URL {
+    static func convert(_ url: URL, to target: UTType, maxPixels: Int?, in folder: URL, suffix: String = "", quality: Double = 0.88) throws -> URL {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw FileActionError.failed("Couldn't read the image") }
         let image: CGImage?
         if let maxPixels {
@@ -107,9 +127,40 @@ enum FileConverter {
         guard let sink = CGImageDestinationCreateWithURL(destination as CFURL, target.identifier as CFString, 1, nil) else {
             throw FileActionError.failed("This Mac can't write \(ext.uppercased())")
         }
-        CGImageDestinationAddImage(sink, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        CGImageDestinationAddImage(sink, image, [kCGImageDestinationLossyCompressionQuality: min(max(quality, 0.05), 1)] as CFDictionary)
         guard CGImageDestinationFinalize(sink) else { throw FileActionError.failed("Couldn't write the file") }
         return destination
+    }
+
+    /// Re-encodes the picture from its pixels alone, so no EXIF, GPS, XMP or maker notes come along.
+    /// Orientation is baked in so the picture doesn't turn sideways.
+    static func stripMetadata(_ url: URL, in folder: URL) throws -> URL {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            throw FileActionError.failed("Couldn't read the image")
+        }
+        let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width, height, 1),
+        ] as CFDictionary) else { throw FileActionError.failed("Couldn't decode the image") }
+        let target = type(of: url) ?? .jpeg
+        let destination = FileActions.uniqueDestination(for: url.deletingPathExtension().lastPathComponent + " clean." + (target.preferredFilenameExtension ?? "img"), in: folder)
+        guard let sink = CGImageDestinationCreateWithURL(destination as CFURL, target.identifier as CFString, 1, nil) else {
+            throw FileActionError.failed("This Mac can't write that format")
+        }
+        CGImageDestinationAddImage(sink, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        guard CGImageDestinationFinalize(sink) else { throw FileActionError.failed("Couldn't write the file") }
+        return destination
+    }
+
+    /// Whether a file carries location data, so the menu can say it is worth removing.
+    static func hasLocation(_ url: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return false }
+        return properties[kCGImagePropertyGPSDictionary] != nil
     }
 
     static func imagesToPDF(_ urls: [URL], in folder: URL) throws -> URL {

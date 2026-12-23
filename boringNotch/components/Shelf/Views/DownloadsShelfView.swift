@@ -77,6 +77,7 @@ private struct RunningRow: View {
 private struct FinishedRow: View {
     let download: FinishedDownload
     @State private var status: String?
+    @State private var quickLook = QuickLookService()
 
     var body: some View {
         HStack(spacing: 8) {
@@ -90,6 +91,15 @@ private struct FinishedRow: View {
                     .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
             }
             Spacer(minLength: 4)
+            if FeatureFlag.quickLook.isEnabled {
+                action("eye", "Quick Look") { quickLook.show(urls: [download.url]) }
+            }
+            if FeatureFlag.pinning.isEnabled {
+                action(PinStore.isPinned(PinStore.file(download.url).id) ? "pin.fill" : "pin", "Pin") {
+                    PinStore.toggle(PinStore.file(download.url))
+                    status = String(localized: "Pinned")
+                }
+            }
             action("arrow.up.forward.app", "Open") { NSWorkspace.shared.open(download.url) }
             action("magnifyingglass", "Reveal in Finder") { FileActions.reveal([download.url]) }
             action("folder", "Move to…") {
@@ -117,6 +127,7 @@ private struct FinishedRow: View {
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
         .animation(.smooth(duration: 0.2), value: status)
+        .quickLookPresenter(using: quickLook)
     }
 
     private func action(_ symbol: String, _ help: LocalizedStringKey, _ run: @escaping () -> Void) -> some View {
