@@ -107,13 +107,16 @@ class AudioPlayer:
     def open(self):
         if self.running:
             return
+        # A fresh queue each time: a leftover stop signal from before would end the new player at once.
+        self.chunks = queue.Queue()
         self.running = True
-        self.thread = threading.Thread(target=self.play, daemon=True)
+        self.thread = threading.Thread(target=self.play, args=(self.chunks,), daemon=True)
         self.thread.start()
 
     def close(self):
-        self.running = False
-        self.chunks.put(None)
+        was_running, self.running = self.running, False
+        if was_running:
+            self.chunks.put(None)
 
     def on_audio(self, session, payload):
         self.received = getattr(self, "received", 0) + 1
@@ -131,14 +134,14 @@ class AudioPlayer:
                     break
             self.chunks.put(chunk)
 
-    def play(self):
+    def play(self, chunks):
         stream = pa = None
         current = None
         try:
             import pyaudiowpatch as pyaudio
             pa = pyaudio.PyAudio()
             while self.running:
-                item = self.chunks.get()
+                item = chunks.get()
                 if item is None:
                     break
                 rate, channels, data = item
@@ -157,7 +160,8 @@ class AudioPlayer:
                     closer()
                 except Exception:
                     pass
-            self.running = False
+            if self.chunks is chunks:
+                self.running = False
 
     def on_connect(self, session):
         pass
