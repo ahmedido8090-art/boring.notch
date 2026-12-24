@@ -19,6 +19,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case extras
     case comfort
     case watch
+    case pc
     case features
     case accessibility
     case media
@@ -62,7 +63,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
             case .essentials: [.overview, .general, .features]
             case .looks: [.notch, .appearance, .layout, .feel]
             case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
-            case .wellbeing: [.comfort, .watch, .extras]
+            case .wellbeing: [.comfort, .watch, .pc, .extras]
             case .system: [.battery, .osd, .shortcuts, .accessibility, .diagnostics, .about]
             }
         }
@@ -79,6 +80,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .extras: "Utilities"
         case .comfort: "Eyes & screen"
         case .watch: "Apple Watch"
+        case .pc: "My PC"
         case .features: "Feature switches"
         case .accessibility: "Accessibility"
         case .media: "Media"
@@ -109,6 +111,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .extras: .system("wrench.and.screwdriver")
         case .comfort: .system("eye")
         case .watch: .system("applewatch")
+        case .pc: .system("display")
         case .features: .system("switch.2")
         case .accessibility: .system("accessibility")
         case .media: .system("play.rectangle")
@@ -227,6 +230,8 @@ struct SettingsView: View {
                     ComfortSettingsView()
                 case .watch:
                     WatchSettingsView()
+                case .pc:
+                    PCSettingsView()
                 case .features:
                     FeatureSwitchesView()
                 case .accessibility:

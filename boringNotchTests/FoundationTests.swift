@@ -808,3 +808,32 @@ final class PCLinkProtocolTests: XCTestCase {
         XCTAssertFalse(PCLink.matches(base, "x"))
     }
 }
+
+final class H264StreamTests: XCTestCase {
+    private let sc4 = Data([0, 0, 0, 1]), sc3 = Data([0, 0, 1])
+
+    func testNALUnitsAreCutAtBothKindsOfStartCode() {
+        let data = sc4 + Data([0x09, 0xF0]) + sc4 + Data([0x67, 1, 2]) + sc3 + Data([0x68, 3]) + sc4 + Data([0x65, 9, 9, 9])
+        let nals = H264Stream.nalUnits(in: data)
+        XCTAssertEqual(nals.map { H264Stream.type(of: $0) }, [9, 7, 8, 5])
+        XCTAssertEqual(nals[1], Data([0x67, 1, 2]))
+        XCTAssertEqual(H264Stream.sps(nals), Data([0x67, 1, 2]))
+        XCTAssertEqual(H264Stream.pps(nals), Data([0x68, 3]))
+        XCTAssertTrue(H264Stream.isKeyFrame(nals))
+    }
+
+    func testPicturesBecomeLengthPrefixedAndDropParameterSets() {
+        let nals = [Data([0x09, 0xF0]), Data([0x67, 1]), Data([0x41, 7, 7])]
+        XCTAssertEqual(H264Stream.avcc(from: nals), Data([0, 0, 0, 3, 0x41, 7, 7]))
+        XCTAssertFalse(H264Stream.isKeyFrame(nals))
+        XCTAssertTrue(H264Stream.nalUnits(in: Data()).isEmpty)
+    }
+
+    func testFramesCarryTheirCaptureTime() {
+        let packed = H264Stream.packFrame(captureTime: 1234.5678, annexB: Data([0, 0, 0, 1, 9]))
+        let unpacked = H264Stream.unpackFrame(packed)
+        XCTAssertEqual(unpacked?.captureTime, 1234.5678)
+        XCTAssertEqual(unpacked?.annexB, Data([0, 0, 0, 1, 9]))
+        XCTAssertNil(H264Stream.unpackFrame(Data([1, 2, 3])), "too short to be a frame")
+    }
+}

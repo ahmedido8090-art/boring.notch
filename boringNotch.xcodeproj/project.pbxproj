@@ -10,6 +10,7 @@
 		002CA61EAD947C26FE363855 /* QRResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0740ECC1E964884C9F5792 /* QRResultCard.swift */; };
 		023E8B54C44F91EC0DD8AE00 /* FileActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED9BD9CE87448A6AB6DD4A7 /* FileActions.swift */; };
 		07FE456E7AEA085D9FCA6D97 /* MeetingLinkDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B2A5E5F4D28F1DD9CD0B09 /* MeetingLinkDetector.swift */; };
+		09B7B787A952C1FEE3F3E48A /* PCScreenViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB06BE0ABF71EA87500E050F /* PCScreenViewer.swift */; };
 		09FBEAE41FD35B84C76D991B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69A6EAC49CBC3AA298621C7 /* ContentView.swift */; };
 		0CAEC05FBA6B968C5C229D70 /* OTPCodeCopier.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD33999E06D5F1111671590D /* OTPCodeCopier.swift */; };
 		110029272E84FD4C00035A57 /* TemporaryFileStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110029262E84FD4C00035A57 /* TemporaryFileStorageService.swift */; };
@@ -183,6 +184,7 @@
 		AA06CHV12E7A0001 /* CompactHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA06CHV22E7A0001 /* CompactHomeView.swift */; };
 		AA07ARM12E7A0001 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA07ARM22E7A0001 /* AudioRouteManager.swift */; };
 		AA8976F0FF1B27AA13FC687A /* PinStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA72A7E28B6DBE8CB97FF757 /* PinStore.swift */; };
+		ADEBA9FEA47CEF06BF7F5320 /* PCLinkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F0CC39B5C8BB741B98291AE /* PCLinkClient.swift */; };
 		AFA82F21304B406590337862 /* ShelfContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49B58CAC648403F864E6D78 /* ShelfContextMenu.swift */; };
 		B141C2412CA5F53F00AC8CC8 /* SparkleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B141C2402CA5F53E00AC8CC8 /* SparkleView.swift */; };
 		B15563EFED277F284D92FAD9 /* PerformanceGovernor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7776472DE1028BC8F309B2DD /* PerformanceGovernor.swift */; };
@@ -372,6 +374,7 @@
 		330A3BD2D8940E4B4B62FB6F /* NotchVisualizerStyles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NotchVisualizerStyles.swift; path = boringNotch/components/Music/NotchVisualizerStyles.swift; sourceTree = SOURCE_ROOT; };
 		370E5EFC46213E664C1A63CF /* NotchMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NotchMotion.swift; path = boringNotch/helpers/NotchMotion.swift; sourceTree = SOURCE_ROOT; };
 		3CA22021D89A9E4FF88A618D /* MeetingLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeetingLink.swift; sourceTree = "<group>"; };
+		3F0CC39B5C8BB741B98291AE /* PCLinkClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PCLinkClient.swift; path = boringNotch/managers/PCLink/PCLinkClient.swift; sourceTree = SOURCE_ROOT; };
 		3F53CB3237E3C418B5FED88E /* LRCParser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LRCParser.swift; path = boringNotch/helpers/LRCParser.swift; sourceTree = SOURCE_ROOT; };
 		4B2120ABB1B4EC62CDA86403 /* MusicManager+Controls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = "MusicManager+Controls.swift"; path = "boringNotch/managers/MusicManager+Controls.swift"; sourceTree = SOURCE_ROOT; };
 		4F36B18ECB41AAAD3EC3D2FC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS11.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -466,6 +469,7 @@
 		EA72A7E28B6DBE8CB97FF757 /* PinStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PinStore.swift; path = boringNotch/models/PinStore.swift; sourceTree = SOURCE_ROOT; };
 		EA8FB7AE381158AF3DA64C86 /* DownloadsShelfView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DownloadsShelfView.swift; path = boringNotch/components/Shelf/Views/DownloadsShelfView.swift; sourceTree = SOURCE_ROOT; };
 		EAB1C3E8B149445A9E57C6AF /* NotchWindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchWindowManager.swift; sourceTree = "<group>"; };
+		EB06BE0ABF71EA87500E050F /* PCScreenViewer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PCScreenViewer.swift; path = boringNotch/managers/PCLink/PCScreenViewer.swift; sourceTree = SOURCE_ROOT; };
 		EE8DB14B554673CCC15004CD /* HomeLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HomeLayout.swift; path = boringNotch/models/HomeLayout.swift; sourceTree = SOURCE_ROOT; };
 		F1F2A0A200000000000000F2 /* AudioCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureManager.swift; sourceTree = "<group>"; };
 		F1F2A0A400000000000000F4 /* NotchBarsVisualizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBarsVisualizer.swift; sourceTree = "<group>"; };
@@ -930,6 +934,8 @@
 				156150A7A75944449EB67404 /* NotchTools.swift */,
 				2E2880C57C7E7B2E79FBB5E0 /* ToolsPanelView.swift */,
 				2F0740ECC1E964884C9F5792 /* QRResultCard.swift */,
+				3F0CC39B5C8BB741B98291AE /* PCLinkClient.swift */,
+				EB06BE0ABF71EA87500E050F /* PCScreenViewer.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1549,6 +1555,8 @@
 				E72BEF50AFBB7CA565B70EE3 /* NotchTools.swift in Sources */,
 				831FA04E3AB51C0312882E83 /* ToolsPanelView.swift in Sources */,
 				002CA61EAD947C26FE363855 /* QRResultCard.swift in Sources */,
+				ADEBA9FEA47CEF06BF7F5320 /* PCLinkClient.swift in Sources */,
+				09B7B787A952C1FEE3F3E48A /* PCScreenViewer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

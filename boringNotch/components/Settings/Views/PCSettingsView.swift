@@ -1,0 +1,119 @@
+//
+//  PCSettingsView.swift
+//  boringNotch
+//
+//  My PC: pair with the Windows companion, see the connection, and switch each kind of sharing.
+//
+
+import Defaults
+import SwiftUI
+
+struct PCSettingsView: View {
+    @Default(.pcLinkEnabled) private var enabled
+    @Default(.pcLinkHost) private var host
+    @Default(.pcLinkPaused) private var paused
+    @ObservedObject private var status = PCLinkClient.shared.status
+    @State private var code = ""
+    @State private var pairing = false
+    @State private var message: String?
+    @State private var paired = PCLinkCredentials.load() != nil
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Connect to my PC", isOn: $enabled)
+                if enabled {
+                    TextField("PC address", text: $host, prompt: Text("192.168.1.2"))
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { PCLinkClient.shared.refresh() }
+                    LabeledContent("Status") {
+                        HStack(spacing: 6) {
+                            Circle().fill(statusColor).frame(width: 8, height: 8)
+                            Text(statusText)
+                            if let rtt = status.roundTripMs, status.state == .connected {
+                                Text(String(format: "· %.0f ms", rtt)).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("My PC")
+            } footer: {
+                HelpText("Both computers must be on the same network. Everything between them is encrypted, and the Mac only talks to a PC whose certificate it saw when you paired.")
+            }
+
+            if enabled {
+                Section {
+                    if paired {
+                        HStack {
+                            Label("Paired", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            Spacer()
+                            Button("Forget this PC", role: .destructive) {
+                                PCLinkClient.shared.forgetPC()
+                                paired = false
+                            }
+                        }
+                        Toggle("Pause sharing", isOn: $paused)
+                        Button("Open my PC's screen") { PCScreenViewer.shared.open() }
+                            .disabled(status.state != .connected)
+                    } else {
+                        HelpText("On the PC, right-click the companion's tray icon and choose “Pair a new Mac…”. It shows a six-digit code for two minutes.")
+                        HStack {
+                            TextField("Code from the PC", text: $code)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(maxWidth: 160)
+                                .onChange(of: code) { _, new in code = String(new.filter(\.isNumber).prefix(6)) }
+                            Button(pairing ? "Pairing…" : "Pair") { pair() }
+                                .disabled(code.count != 6 || host.isEmpty || pairing)
+                        }
+                        if let message { Text(message).font(.caption).foregroundStyle(.red) }
+                    }
+                } header: {
+                    Text("Pairing")
+                }
+            }
+        }
+        .navigationTitle("My PC")
+        .onChange(of: enabled) { _, _ in PCLinkClient.shared.refresh() }
+        .onChange(of: paused) { _, _ in PCLinkClient.shared.refresh() }
+        .onChange(of: host) { _, _ in PCLinkClient.shared.refresh() }
+        .onAppear { paired = PCLinkCredentials.load() != nil }
+    }
+
+    private func pair() {
+        pairing = true
+        message = nil
+        PCLinkClient.shared.pair(host: host, code: code) { result in
+            DispatchQueue.main.async {
+                pairing = false
+                switch result {
+                case .success:
+                    paired = true
+                    code = ""
+                case .failure(let error):
+                    message = error.text
+                }
+            }
+        }
+    }
+
+    private var statusText: String {
+        switch status.state {
+        case .off: String(localized: "Off")
+        case .notPaired: String(localized: "Not paired yet")
+        case .paused: String(localized: "Paused")
+        case .connecting: String(localized: "Connecting…")
+        case .connected: String(localized: "Connected to \(status.pcName)")
+        case .failed(let reason): reason
+        }
+    }
+
+    private var statusColor: Color {
+        switch status.state {
+        case .connected: .green
+        case .connecting: .orange
+        case .failed: .red
+        default: .gray
+        }
+    }
+}

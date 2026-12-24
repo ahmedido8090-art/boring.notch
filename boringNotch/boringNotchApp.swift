@@ -223,6 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NightModeClock.shared.start()
         EyeBreakManager.shared.refresh()
         WatchBridge.shared.refresh()
+        _ = PCScreenViewer.shared
+        PCLinkClient.shared.refresh()
         PresenceDimmer.restoreLegacyBrightness()
         PresenceDimmer.shared.refresh()
         // Re-evaluate night mode and proximity when settings change (debounced, and cheap when nothing relevant moved).
@@ -231,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { _ in
                 Task { @MainActor in
                     PresenceDimmer.shared.refresh()
+                    PCLinkClient.shared.refresh()
                     EyeBreakManager.shared.refresh()
                     WatchBridge.shared.refresh()
                     NightModeClock.shared.refresh()
