@@ -205,6 +205,7 @@ extension Notification.Name {
     /// userInfo["kind"]: "file" | "clipboard"
     static let buddyReact = Notification.Name("com.boringNotch.buddyReact")
     static let showFeatureTour = Notification.Name("com.boringNotch.showFeatureTour")
+    static let openSettingsTab = Notification.Name("com.boringNotch.openSettingsTab")
     static let showOnAllDisplaysChanged = Notification.Name("showOnAllDisplaysChanged")
     static let automaticallySwitchDisplayChanged = Notification.Name("automaticallySwitchDisplayChanged")
 

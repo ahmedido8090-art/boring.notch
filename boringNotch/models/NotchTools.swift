@@ -1,0 +1,86 @@
+//
+//  NotchTools.swift
+//  boringNotch
+//
+//  The Tools tab's buttons: one per feature, so nothing has to be hunted for in Settings. This file is
+//  only the list and the rules for it (pure, tested); ToolsPanelView draws and runs them.
+//
+
+import Defaults
+import Foundation
+
+struct NotchTool: Identifiable, Equatable {
+    enum Action: Equatable {
+        /// Runs a Search command (QR, send to iPhone, pin).
+        case command(SearchCommand.Kind)
+        case openTab(NotchTab)
+        case settings(SettingsTab)
+        /// Flips the feature itself on or off.
+        case toggle
+        case eyeBreakNow
+        case lowPowerMode
+    }
+
+    let id: String
+    let title: String
+    let symbol: String
+    /// What the button does, in a few words.
+    let hint: String
+    /// The feature it belongs to. When this is off the button is dimmed and tapping it turns the feature on first.
+    var feature: FeatureFlag?
+    let action: Action
+}
+
+enum NotchToolCatalog {
+    static let all: [NotchTool] = [
+        .init(id: "search", title: String(localized: "Search"), symbol: "magnifyingglass", hint: String(localized: "Files, clipboard, lyrics"),
+              feature: .universalSearch, action: .openTab(.search)),
+        .init(id: "pin", title: String(localized: "Pin this song"), symbol: "pin", hint: String(localized: "Keep it in Search"),
+              feature: .pinning, action: .command(.pinCurrentTrack)),
+        .init(id: "qr-make", title: String(localized: "QR code"), symbol: "qrcode", hint: String(localized: "From what you copied"),
+              feature: .qrTools, action: .command(.qrFromClipboard)),
+        .init(id: "qr-scan", title: String(localized: "Read a QR"), symbol: "qrcode.viewfinder", hint: String(localized: "From a copied image"),
+              feature: .qrTools, action: .command(.scanClipboardQR)),
+        .init(id: "to-phone", title: String(localized: "Send to iPhone"), symbol: "paperplane", hint: String(localized: "Your clipboard, as a message"),
+              feature: .messageToSelf, action: .command(.sendClipboardToPhone)),
+        .init(id: "eyes", title: String(localized: "Rest your eyes"), symbol: "eye", hint: String(localized: "20-20-20 reminder"),
+              feature: .eyeBreaks, action: .eyeBreakNow),
+        .init(id: "low-power", title: String(localized: "Low Power Mode"), symbol: "bolt.badge.clock", hint: String(localized: "Asks for your password"),
+              feature: .lowPowerToggle, action: .lowPowerMode),
+        .init(id: "night", title: String(localized: "Night dimming"), symbol: "moon.stars", hint: String(localized: "Softer glow in the evening"),
+              feature: .nightMode, action: .toggle),
+        .init(id: "privacy", title: String(localized: "Privacy blur"), symbol: "eye.slash", hint: String(localized: "When your AirPods walk away"),
+              feature: .proximity, action: .settings(.extras)),
+        .init(id: "haptics", title: String(localized: "Haptics"), symbol: "hand.tap", hint: String(localized: "Taps on the trackpad"),
+              feature: .hapticFeedback, action: .toggle),
+        .init(id: "sounds", title: String(localized: "Sounds"), symbol: "speaker.wave.2", hint: String(localized: "Soft sound effects"),
+              feature: .soundEffects, action: .toggle),
+        .init(id: "watch", title: String(localized: "Apple Watch"), symbol: "applewatch", hint: String(localized: "Pairing address and code"),
+              feature: .watchBridge, action: .settings(.extras)),
+        .init(id: "layout", title: String(localized: "Layout"), symbol: "rectangle.3.group", hint: String(localized: "Reorder and presets"),
+              feature: nil, action: .settings(.layout)),
+        .init(id: "features", title: String(localized: "All features"), symbol: "switch.2", hint: String(localized: "Turn things on or off"),
+              feature: nil, action: .settings(.features)),
+        .init(id: "diagnostics", title: String(localized: "Fix problems"), symbol: "stethoscope", hint: String(localized: "Missing permissions"),
+              feature: nil, action: .settings(.diagnostics)),
+        .init(id: "overview", title: String(localized: "What's new"), symbol: "sparkles", hint: String(localized: "Everything we added"),
+              feature: nil, action: .settings(.overview)),
+    ]
+
+    /// Whether the button's feature is on (buttons with no feature are always live).
+    static func isLive(_ tool: NotchTool, flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> Bool {
+        tool.feature.map(isEnabled) ?? true
+    }
+
+    /// Tapping a dimmed button turns its feature on. Buttons that are only shortcuts to a settings page, and
+    /// toggles, handle that themselves, so this says whether a tap should switch the feature on *before* acting.
+    static func enablesFeatureFirst(_ tool: NotchTool, flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> Bool {
+        guard let feature = tool.feature, !isEnabled(feature) else { return false }
+        return tool.action != .toggle
+    }
+}
+
+extension Defaults.Keys {
+    /// Set once the Tools tab has been opened, which clears its "new" dot.
+    static let toolsTabSeen = Key<Bool>("toolsTabSeen", default: false)
+}

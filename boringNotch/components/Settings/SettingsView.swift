@@ -121,6 +121,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @State private var selectedTab: SettingsTab = .overview
+    /// A page requested before the window existed; used once, when the view appears.
+    static var pendingTab: SettingsTab?
     @State private var query = ""
     @State private var accentColorUpdateTrigger = UUID()
 
@@ -173,6 +175,12 @@ struct SettingsView: View {
         .background(Color(NSColor.windowBackgroundColor))
         .tint(.effectiveAccent)
         .id(accentColorUpdateTrigger)
+        .onAppear {
+            if let tab = Self.pendingTab { selectedTab = tab; Self.pendingTab = nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSettingsTab)) { note in
+            if let raw = note.userInfo?["tab"] as? String, let tab = SettingsTab(rawValue: raw) { selectedTab = tab; Self.pendingTab = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .accentColorChanged)) { _ in
             accentColorUpdateTrigger = UUID()
         }

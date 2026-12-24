@@ -651,6 +651,8 @@ struct ContentView: View {
                             TasksView()
                         case .search:
                             SearchPanelView()
+                        case .tools:
+                            ToolsPanelView()
                         }
                     }
                 }

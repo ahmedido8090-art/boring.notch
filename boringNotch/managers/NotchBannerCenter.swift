@@ -70,6 +70,7 @@ struct CustomBanner: Equatable {
         case tasksReview
         case tasksDone
         case wellbeing
+        case message
     }
 
     let kind: Kind

@@ -10,6 +10,7 @@
 
 import Defaults
 import Foundation
+import AppKit
 import Darwin
 import Network
 
@@ -133,6 +134,11 @@ final class WatchBridge: ObservableObject {
         case .state:
             let body = (try? JSONEncoder().encode(currentState())) ?? Data()
             return WatchProtocol.response(status: 200, body: body)
+        case .status:
+            return json(status())
+        case .tasks:
+            let tasks = TaskManager.shared.todayTasks.map { WatchProtocol.WatchTask(id: $0.id.uuidString, title: $0.title, done: $0.done) }
+            return json(tasks)
         case .command(let command):
             switch command {
             case .togglePlay: MusicManager.shared.togglePlay()
@@ -140,9 +146,39 @@ final class WatchBridge: ObservableObject {
             case .previous: MusicManager.shared.previousTrack()
             }
             return WatchProtocol.response(status: 204)
+        case .toggleTask(let id):
+            guard let uuid = UUID(uuidString: id), TaskManager.shared.tasks.contains(where: { $0.id == uuid }) else { return WatchProtocol.response(status: 404) }
+            TaskManager.shared.toggle(uuid)
+            return WatchProtocol.response(status: 204)
+        case .addTask(let title):
+            TaskManager.shared.add(title)
+            return WatchProtocol.response(status: 204)
+        case .copyText(let text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            return WatchProtocol.response(status: 204)
+        case .showMessage(let text):
+            let banner = CustomBanner(kind: .message, title: String(localized: "From your Apple Watch"), subtitle: text, symbol: "applewatch")
+            NotchBannerCenter.shared.submit(NotchBanner(id: "watch-message", content: .custom(banner), priority: .normal, duration: 8, requeueIfPreempted: false))
+            return WatchProtocol.response(status: 204)
+        case .setVolume(let level):
+            MusicManager.shared.setVolume(to: level)
+            return WatchProtocol.response(status: 204)
         case .unknown:
             return WatchProtocol.response(status: 404)
         }
+    }
+
+    private func json<T: Encodable>(_ value: T) -> Data {
+        WatchProtocol.response(status: 200, body: (try? JSONEncoder().encode(value)) ?? Data())
+    }
+
+    private func status() -> WatchProtocol.MacStatus {
+        let battery = BatteryStatusViewModel.shared
+        let hasBattery = battery.levelBattery > 0
+        return .init(batteryPercent: hasBattery ? Int(battery.levelBattery.rounded()) : nil, isCharging: battery.isCharging,
+                     volume: MusicManager.shared.volumeControlSupported ? MusicManager.shared.volume : nil,
+                     tasksOpen: TaskManager.shared.openToday.count)
     }
 
     private func currentState() -> WatchProtocol.NowPlaying {

@@ -33,7 +33,7 @@ enum HomeModule: String, CaseIterable, Identifiable, Codable, Defaults.Serializa
 }
 
 enum NotchTab: String, CaseIterable, Identifiable, Codable, Defaults.Serializable {
-    case home, shelf, tasks, search
+    case home, shelf, tasks, search, tools
 
     var id: String { rawValue }
 
@@ -43,6 +43,7 @@ enum NotchTab: String, CaseIterable, Identifiable, Codable, Defaults.Serializabl
         case .shelf: String(localized: "Shelf")
         case .tasks: String(localized: "Tasks")
         case .search: String(localized: "Search")
+        case .tools: String(localized: "Tools")
         }
     }
 
@@ -52,6 +53,7 @@ enum NotchTab: String, CaseIterable, Identifiable, Codable, Defaults.Serializabl
         case .shelf: "tray.fill"
         case .tasks: "checklist"
         case .search: "magnifyingglass"
+        case .tools: "square.grid.2x2.fill"
         }
     }
 }

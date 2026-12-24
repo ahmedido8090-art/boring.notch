@@ -27,6 +27,26 @@ enum WatchProtocol {
         static let idle = NowPlaying(title: "", artist: "", isPlaying: false, elapsed: 0, duration: 0)
     }
 
+    /// One of today's tasks in the notch.
+    struct WatchTask: Codable, Equatable, Identifiable {
+        var id: String
+        var title: String
+        var done: Bool
+    }
+
+    /// What the Mac is doing, for the Mac page on the watch.
+    struct MacStatus: Codable, Equatable {
+        var batteryPercent: Int?
+        var isCharging: Bool
+        var volume: Double?
+        var tasksOpen: Int
+
+        static let unknown = MacStatus(batteryPercent: nil, isCharging: false, volume: nil, tasksOpen: 0)
+    }
+
+    /// Longest text the watch may send in one go.
+    static let maxTextLength = 500
+
     enum Command: String, Codable, CaseIterable {
         case togglePlay, next, previous
     }
@@ -45,7 +65,14 @@ enum WatchProtocol {
 
     enum Route: Equatable {
         case state
+        case status
+        case tasks
         case command(Command)
+        case toggleTask(id: String)
+        case addTask(title: String)
+        case copyText(String)
+        case showMessage(String)
+        case setVolume(Double)
         case unknown
     }
 
@@ -70,10 +97,34 @@ enum WatchProtocol {
     }
 
     static func route(_ request: Request) -> Route {
-        let path = request.path.split(separator: "?").first.map(String.init) ?? request.path
-        if request.method == "GET", path == "/state" { return .state }
-        if request.method == "POST", path.hasPrefix("/command/"), let command = Command(rawValue: String(path.dropFirst("/command/".count))) {
+        let parts = URLComponents(string: "http://x" + request.path)
+        let path = parts?.path ?? request.path
+        func value(_ name: String) -> String? { parts?.queryItems?.first { $0.name == name }?.value }
+        /// Text arrives in the query string; empty or oversized text is refused rather than cut.
+        func text(_ name: String) -> String? {
+            guard let raw = value(name) else { return nil }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty || trimmed.count > maxTextLength ? nil : trimmed
+        }
+        if request.method == "GET" {
+            switch path {
+            case "/state": return .state
+            case "/status": return .status
+            case "/tasks": return .tasks
+            default: return .unknown
+            }
+        }
+        guard request.method == "POST" else { return .unknown }
+        if path.hasPrefix("/command/"), let command = Command(rawValue: String(path.dropFirst("/command/".count))) {
             return .command(command)
+        }
+        switch path {
+        case "/tasks/toggle": if let id = value("id"), !id.isEmpty, id.count <= 64 { return .toggleTask(id: id) }
+        case "/tasks/add": if let title = text("title") { return .addTask(title: title) }
+        case "/clipboard": if let t = text("text") { return .copyText(t) }
+        case "/message": if let t = text("text") { return .showMessage(t) }
+        case "/volume": if let level = value("level").flatMap(Double.init), level.isFinite { return .setVolume(min(1, max(0, level))) }
+        default: break
         }
         return .unknown
     }

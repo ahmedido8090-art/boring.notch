@@ -583,6 +583,24 @@ final class WatchProtocolTests: XCTestCase {
         XCTAssertEqual(route("GET", "/etc/passwd"), .unknown)
     }
 
+    func testTextAndVolumeRoutesAreValidatedNotTrusted() {
+        func route(_ method: String, _ path: String) -> WatchProtocol.Route { WatchProtocol.route(.init(method: method, path: path, code: nil)) }
+        XCTAssertEqual(route("GET", "/tasks"), .tasks)
+        XCTAssertEqual(route("GET", "/status"), .status)
+        XCTAssertEqual(route("POST", "/tasks/add?title=Buy%20milk%20%26%20eggs"), .addTask(title: "Buy milk & eggs"))
+        XCTAssertEqual(route("POST", "/clipboard?text=hello"), .copyText("hello"))
+        XCTAssertEqual(route("POST", "/message?text=%20hi%20"), .showMessage("hi"))
+        XCTAssertEqual(route("POST", "/tasks/toggle?id=ABC"), .toggleTask(id: "ABC"))
+        XCTAssertEqual(route("POST", "/volume?level=0.4"), .setVolume(0.4))
+        XCTAssertEqual(route("POST", "/volume?level=7"), .setVolume(1), "out-of-range volume is clamped")
+        XCTAssertEqual(route("POST", "/volume?level=-3"), .setVolume(0))
+        XCTAssertEqual(route("POST", "/volume?level=nan"), .unknown)
+        XCTAssertEqual(route("POST", "/tasks/add?title=%20%20"), .unknown, "blank text is refused")
+        XCTAssertEqual(route("POST", "/clipboard"), .unknown, "missing text is refused")
+        XCTAssertEqual(route("POST", "/clipboard?text=" + String(repeating: "a", count: WatchProtocol.maxTextLength + 1)), .unknown, "oversized text is refused, not cut")
+        XCTAssertEqual(route("GET", "/clipboard?text=hello"), .unknown, "changes must be POST")
+    }
+
     func testResponsesCarryTheirLength() throws {
         let body = try JSONEncoder().encode(WatchProtocol.NowPlaying(title: "T", artist: "A", isPlaying: true, elapsed: 1, duration: 2))
         let text = String(decoding: WatchProtocol.response(status: 200, body: body), as: UTF8.self)
@@ -619,5 +637,43 @@ final class CatalogTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(new.count, 7)
         XCTAssertTrue(new.contains { $0.tab == .extras } && new.contains { $0.tab == .diagnostics })
         XCTAssertEqual(FeatureTour.version, 4)
+    }
+}
+
+// MARK: Tools tab
+
+final class NotchToolsTests: XCTestCase {
+    func testEveryFeatureFlagWithAUserActionHasAButton() {
+        let withButtons = Set(NotchToolCatalog.all.compactMap(\.feature))
+        for flag in [FeatureFlag.universalSearch, .pinning, .qrTools, .messageToSelf, .eyeBreaks, .lowPowerToggle, .nightMode,
+                     .proximity, .hapticFeedback, .soundEffects, .watchBridge] {
+            XCTAssertTrue(withButtons.contains(flag), "\(flag) has no button in Tools")
+        }
+    }
+
+    func testButtonsAreUniqueAndLabelled() {
+        let ids = NotchToolCatalog.all.map(\.id)
+        XCTAssertEqual(ids.count, Set(ids).count)
+        for tool in NotchToolCatalog.all {
+            XCTAssertFalse(tool.title.isEmpty || tool.symbol.isEmpty || tool.hint.isEmpty, tool.id)
+        }
+    }
+
+    func testTappingADimmedButtonTurnsItsFeatureOnExceptForToggles() throws {
+        let search = try XCTUnwrap(NotchToolCatalog.all.first { $0.id == "search" })
+        let night = try XCTUnwrap(NotchToolCatalog.all.first { $0.id == "night" })
+        let layout = try XCTUnwrap(NotchToolCatalog.all.first { $0.id == "layout" })
+        XCTAssertFalse(NotchToolCatalog.isLive(search, flags: { _ in false }))
+        XCTAssertTrue(NotchToolCatalog.enablesFeatureFirst(search, flags: { _ in false }))
+        XCTAssertFalse(NotchToolCatalog.enablesFeatureFirst(search, flags: { _ in true }), "already on")
+        XCTAssertFalse(NotchToolCatalog.enablesFeatureFirst(night, flags: { _ in false }), "a toggle just flips itself")
+        XCTAssertTrue(NotchToolCatalog.isLive(layout, flags: { _ in false }), "shortcuts with no feature are always live")
+        XCTAssertFalse(NotchToolCatalog.enablesFeatureFirst(layout, flags: { _ in false }))
+    }
+
+    func testToolsTabIsAlwaysInTheTabBarEvenForOldSavedOrders() {
+        let old: [NotchTab] = [.home, .shelf, .tasks, .search]
+        let shown = HomeLayout.visibleTabs(order: old, available: [.home, .tools, .shelf])
+        XCTAssertEqual(shown, [.home, .shelf, .tools], "a saved order from before Tools existed still gets it, at the end")
     }
 }

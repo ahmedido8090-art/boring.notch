@@ -19,6 +19,10 @@ final class MacClient: ObservableObject {
 
     @Published private(set) var phase: Phase = .needsSetup(nil)
     @Published private(set) var nowPlaying = WatchProtocol.NowPlaying.idle
+    @Published private(set) var tasks: [WatchProtocol.WatchTask] = []
+    @Published private(set) var status = WatchProtocol.MacStatus.unknown
+    /// A short note after sending something ("Copied", "Sent"), cleared after a moment.
+    @Published private(set) var toast: String?
     @AppStorage("macAddress") var address = ""
     @AppStorage("pairingCode") var code = ""
 
@@ -33,8 +37,12 @@ final class MacClient: ObservableObject {
     func start() {
         guard polling == nil, !address.isEmpty, !code.isEmpty else { return }
         polling = Task { [weak self] in
+            var tick = 0
             while !Task.isCancelled {
                 await self?.refresh()
+                // Tasks and the Mac's status change slowly: every other round is plenty.
+                if tick % 2 == 0, self?.phase == .connected { await self?.refreshDetails() }
+                tick += 1
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -64,6 +72,58 @@ final class MacClient: ObservableObject {
         }
     }
 
+    // MARK: Tasks, clipboard, messages, volume
+
+    func toggle(_ task: WatchProtocol.WatchTask) {
+        // Flip it here first so the checkmark answers the tap at once.
+        if let i = tasks.firstIndex(where: { $0.id == task.id }) { tasks[i].done.toggle() }
+        Task {
+            _ = await request("/tasks/toggle", method: "POST", query: ["id": task.id])
+            await refreshDetails()
+        }
+    }
+
+    func addTask(_ title: String) {
+        Task {
+            let ok = await request("/tasks/add", method: "POST", query: ["title": title]) != nil
+            say(ok ? String(localized: "Task added") : String(localized: "Couldn't reach the Mac"))
+            await refreshDetails()
+        }
+    }
+
+    func copyToMac(_ text: String) {
+        Task {
+            let ok = (await request("/clipboard", method: "POST", query: ["text": text]))?.1 == 204
+            say(ok ? String(localized: "Copied on your Mac") : String(localized: "Couldn't send"))
+        }
+    }
+
+    func showOnNotch(_ text: String) {
+        Task {
+            let ok = (await request("/message", method: "POST", query: ["text": text]))?.1 == 204
+            say(ok ? String(localized: "Shown on the notch") : String(localized: "Couldn't send"))
+        }
+    }
+
+    func setVolume(_ level: Double) {
+        Task { _ = await request("/volume", method: "POST", query: ["level": String(format: "%.2f", level)]) }
+    }
+
+    private func say(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if toast == text { toast = nil }
+        }
+    }
+
+    private func refreshDetails() async {
+        if let (data, code) = await request("/tasks", method: "GET"), code == 200,
+           let list = try? JSONDecoder().decode([WatchProtocol.WatchTask].self, from: data) { tasks = list }
+        if let (data, code) = await request("/status", method: "GET"), code == 200,
+           let value = try? JSONDecoder().decode(WatchProtocol.MacStatus.self, from: data) { status = value }
+    }
+
     private func refresh() async {
         guard let (data, status) = await request("/state", method: "GET") else {
             phase = .offline(String(localized: "Can't reach your Mac. Same Wi-Fi? Is Apple Watch on in Boring Notch?"))
@@ -85,9 +145,15 @@ final class MacClient: ObservableObject {
         phase = .needsSetup(message)
     }
 
-    private func request(_ path: String, method: String) async -> (Data, Int)? {
+    /// Query values are percent-encoded by hand: URLComponents leaves "&" and "+" alone, which would split or garble the text.
+    private static func encode(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")) ?? ""
+    }
+
+    private func request(_ path: String, method: String, query: [String: String] = [:]) async -> (Data, Int)? {
         let host = address.contains(":") ? address : "\(address):\(WatchProtocol.port)"
-        guard let url = URL(string: "http://\(host)\(path)") else { return nil }
+        let queryText = query.isEmpty ? "" : "?" + query.map { "\($0.key)=\(Self.encode($0.value))" }.sorted().joined(separator: "&")
+        guard let url = URL(string: "http://\(host)\(path)\(queryText)") else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue(code, forHTTPHeaderField: WatchProtocol.codeHeader)

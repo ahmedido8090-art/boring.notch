@@ -72,6 +72,14 @@ class SettingsWindowController: NSWindowController {
         window.delegate = self
     }
 
+    /// Opens Settings on a particular page.
+    func show(tab: SettingsTab) {
+        SettingsView.pendingTab = tab
+        showWindow()
+        // A window that is already open never re-appears, so tell it directly too.
+        NotificationCenter.default.post(name: .openSettingsTab, object: nil, userInfo: ["tab": tab.rawValue])
+    }
+
     func showWindow() {
         // Set app to regular mode first
         NSApp.setActivationPolicy(.regular)

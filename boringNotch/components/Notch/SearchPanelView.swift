@@ -235,7 +235,7 @@ struct SearchPanelView: View {
             searchField
             ZStack {
                 results.privacyShielded()
-                if let qr = model.qrImage { qrCard(qr) }
+                if let qr = model.qrImage { QRResultCard(image: qr, onCopied: { model.flash = String(localized: "Copied") }, onClose: { model.qrImage = nil }) }
             }
         }
         .quickLookPresenter(using: quickLook)
@@ -313,36 +313,6 @@ struct SearchPanelView: View {
                 }
             }
         }
-    }
-
-    private func qrCard(_ image: NSImage) -> some View {
-        HStack(spacing: 12) {
-            Image(nsImage: image).resizable().interpolation(.none).frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Scan with your phone").font(.system(size: 12, weight: .semibold))
-                Button("Copy image") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.writeObjects([image])
-                    model.flash = String(localized: "Copied")
-                }
-                Button("Save…") { saveQR(image) }
-                Button("Close") { model.qrImage = nil }
-            }
-            .buttonStyle(.borderless).font(.caption)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.15)))
-    }
-
-    private func saveQR(_ image: NSImage) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "QR Code.png"
-        panel.allowedContentTypes = [.png]
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url, let data = QRTools.pngData(image) else { return }
-        try? data.write(to: url)
     }
 
     private func list<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
