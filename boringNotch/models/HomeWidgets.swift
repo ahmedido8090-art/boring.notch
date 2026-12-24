@@ -91,6 +91,19 @@ enum HomeWidgets {
         return allowedSizes(for: kind).first { fits(list + [WidgetPlacement(kind: kind, size: $0)]) }
     }
 
+    /// The list with `kind` added at `size`, shrinking the widgets already there (widest first) as far as needed. nil if even that can't fit.
+    static func adding(_ kind: WidgetKind, _ size: WidgetSize, to list: [WidgetPlacement]) -> [WidgetPlacement]? {
+        guard !list.contains(where: { $0.kind == kind }), allowedSizes(for: kind).contains(size) else { return nil }
+        var result = list
+        let new = WidgetPlacement(kind: kind, size: size)
+        while !fits(result + [new]) {
+            guard let index = result.indices.filter({ result[$0].size > (allowedSizes(for: result[$0].kind).first ?? .small) })
+                .max(by: { width(of: result[$0].kind, result[$0].size) < width(of: result[$1].kind, result[$1].size) }) else { return nil }
+            result[index].size = allowedSizes(for: result[index].kind).last { $0 < result[index].size } ?? .small
+        }
+        return result + [new]
+    }
+
     /// The next size for a widget when its resize button is pressed: the next larger one that fits, otherwise back to the smallest.
     static func resized(_ list: [WidgetPlacement], id: String) -> [WidgetPlacement] {
         guard let index = list.firstIndex(where: { $0.id == id }) else { return list }

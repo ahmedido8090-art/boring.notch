@@ -33,12 +33,7 @@ struct HomeWidgetStrip: View {
     var body: some View {
         ZStack {
             if coordinator.isEditingLayout {
-                if coordinator.showWidgetGallery {
-                    HomeWidgetGallery(working: $working, onChange: commit)
-                        .transition(.opacity)
-                } else {
-                    editor.transition(.opacity)
-                }
+                editor.transition(.opacity)
             } else {
                 viewer.transition(.opacity)
             }
@@ -50,7 +45,10 @@ struct HomeWidgetStrip: View {
         }
         .onChange(of: legacyCalendar) { _, _ in HomeWidgetsStore.flagChanged() }
         .onChange(of: legacyMirror) { _, _ in HomeWidgetsStore.flagChanged() }
-        .animation(NotchAccessibility.animation(.smooth(duration: 0.25)), value: coordinator.showWidgetGallery)
+        // The Customize window changes the list too: follow it unless a drag is in progress.
+        .onChange(of: stored) { _, _ in
+            if coordinator.isEditingLayout, draggingID == nil { working = HomeWidgetsStore.current }
+        }
     }
 
     // MARK: Normal
@@ -263,68 +261,6 @@ enum HomeWidgetCatalog {
     /// Every kind that can be placed.
     static var all: [WidgetKind] {
         [.music, .calendar, .mirror, .pc] + NotchToolCatalog.all.map(\.id).filter { !HomeWidgets.toolsWithoutWidget.contains($0) }.map { WidgetKind.tool($0) }
-    }
-}
-
-/// What can be added: the widgets not on the row yet, and any tab that was taken out of the tab bar.
-struct HomeWidgetGallery: View {
-    @Binding var working: [WidgetPlacement]
-    let onChange: () -> Void
-    @Default(.hiddenTabs) private var hiddenTabs
-
-    private var available: [WidgetKind] { HomeWidgetCatalog.all.filter { kind in !working.contains { $0.kind == kind } } }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text("Add to your notch").font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Text(HomeWidgets.fits(working) ? "" : "").font(.caption2)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(48), spacing: 8), GridItem(.fixed(48), spacing: 8)], spacing: 8) {
-                    ForEach(hiddenTabs) { tab in
-                        chip(title: String(localized: "\(tab.title) tab"), symbol: tab.symbol, note: nil, enabled: true) {
-                            hiddenTabs.removeAll { $0 == tab }
-                        }
-                    }
-                    ForEach(available, id: \.rawValue) { kind in
-                        let size = HomeWidgets.sizeForAdding(kind, to: working)
-                        chip(title: HomeWidgetCatalog.title(of: kind), symbol: HomeWidgetCatalog.symbol(of: kind),
-                             note: size == nil ? String(localized: "No room") : nil, enabled: size != nil) {
-                            guard let size else { return }
-                            withAnimation(NotchAccessibility.animation(.smooth(duration: 0.25))) {
-                                working.append(.init(kind: kind, size: size))
-                                onChange()
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 2)
-            }
-            Text(available.contains { HomeWidgets.sizeForAdding($0, to: working) == nil } ? String(localized: "Greyed-out ones need room: shrink or remove something first.") : String(localized: "Tap one to add it. Press + again to go back."))
-                .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
-        }
-        .frame(maxWidth: .infinity, minHeight: 128, alignment: .top)
-    }
-
-    private func chip(title: String, symbol: String, note: String?, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).frame(width: 20)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
-                    Text(note ?? String(localized: "Add")).font(.system(size: 8)).foregroundStyle(.white.opacity(0.5))
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(width: 120, height: 48, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.11)))
-            .opacity(enabled ? 1 : 0.4)
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .foregroundStyle(.white)
     }
 }
 

@@ -71,6 +71,26 @@ enum NotchToolCatalog {
               feature: nil, action: .settings(.overview)),
     ]
 
+    /// The buttons to show, in the saved order. Unknown ids are ignored and buttons added later land at the end, so an old saved order keeps working.
+    static func arranged(order: [String], hidden: [String], from catalog: [NotchTool] = all) -> [NotchTool] {
+        let byID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        var seen = Set<String>()
+        var result: [NotchTool] = []
+        for id in order where byID[id] != nil && seen.insert(id).inserted { result.append(byID[id]!) }
+        for tool in catalog where seen.insert(tool.id).inserted { result.append(tool) }
+        return result.filter { !hidden.contains($0.id) }
+    }
+
+    /// Moves `id` to sit where `target` is.
+    static func moved(_ order: [String], _ id: String, before target: String) -> [String] {
+        guard id != target, let from = order.firstIndex(of: id) else { return order }
+        var result = order
+        result.remove(at: from)
+        let to = result.firstIndex(of: target) ?? result.count
+        result.insert(id, at: to)
+        return result
+    }
+
     /// Whether the button's feature is on (buttons with no feature are always live).
     static func isLive(_ tool: NotchTool, flags isEnabled: (FeatureFlag) -> Bool = { $0.isEnabled }) -> Bool {
         tool.feature.map(isEnabled) ?? true
@@ -85,6 +105,10 @@ enum NotchToolCatalog {
 }
 
 extension Defaults.Keys {
+    /// The Tools tab's own arrangement (edit mode): order, buttons taken out, and buttons made wide.
+    static let toolsOrder = Key<[String]>("toolsOrder", default: [])
+    static let toolsHidden = Key<[String]>("toolsHidden", default: [])
+    static let toolsWide = Key<[String]>("toolsWide", default: [])
     /// Set once the Tools tab has been opened, which clears its "new" dot.
     static let toolsTabSeen = Key<Bool>("toolsTabSeen", default: false)
 }

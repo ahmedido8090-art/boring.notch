@@ -15,16 +15,23 @@ struct ToolsPanelView: View {
     @ObservedObject private var battery = BatteryStatusViewModel.shared
     @ObservedObject private var watch = WatchBridge.shared
     @ObservedObject private var pc = PCLinkClient.shared.status
+    @ObservedObject private var coordinator = BoringViewCoordinator.shared
+    @Default(.toolsOrder) private var order
+    @Default(.toolsHidden) private var hidden
+    @Default(.toolsWide) private var wide
     @State private var note: String?
     @State private var showPC = false
+    @State private var jiggle = false
+
+    private var editing: Bool { coordinator.isEditingLayout }
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHGrid(rows: [GridItem(.fixed(58), spacing: 8), GridItem(.fixed(58), spacing: 8)], spacing: 8) {
-                        ForEach(NotchToolCatalog.all) { tool in
-                            ToolTile(tool: tool, live: NotchToolCatalog.isLive(tool) , state: state(of: tool)) { tapped(tool) }
+                        ForEach(NotchToolCatalog.arranged(order: order, hidden: hidden)) { tool in
+                            tile(tool)
                         }
                     }
                     .padding(.horizontal, 2)
@@ -34,13 +41,13 @@ struct ToolsPanelView: View {
                                    startPoint: .leading, endPoint: .trailing)
                 )
                 if showPC {
-                    PCControlCard(onClose: { withAnimation(.smooth(duration: 0.2)) { showPC = false } })
-                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                    PCControlCard(onClose: { showPC = false })
                 } else if let qr = model.qrImage {
                     QRResultCard(image: qr, onCopied: { model.flash = String(localized: "Copied") }, onClose: { model.qrImage = nil })
                 }
             }
-            Text(model.flash ?? note ?? String(localized: "Tap a dimmed button to turn that feature on."))
+            Text(editing ? String(localized: "Drag a button onto another to move it. Use the badges to remove or widen it, and + to add more.")
+                 : model.flash ?? note ?? String(localized: "Tap a dimmed button to turn that feature on."))
                 .font(.caption2)
                 .foregroundStyle(model.flash != nil || note != nil ? Color.effectiveAccent : .white.opacity(0.4))
                 .lineLimit(1)
@@ -52,6 +59,55 @@ struct ToolsPanelView: View {
         }
         .padding(.horizontal, 8)
         .onAppear { Defaults[.toolsTabSeen] = true }
+    }
+
+    @ViewBuilder
+    private func tile(_ tool: NotchTool) -> some View {
+        let isWide = wide.contains(tool.id)
+        let base = ToolTile(tool: tool, live: NotchToolCatalog.isLive(tool), state: state(of: tool), width: isWide ? 216 : 104) { if !editing { tapped(tool) } }
+        if editing {
+            base
+                .allowsHitTesting(false)
+                .opacity(0.6)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                .overlay(alignment: .topLeading) {
+                    editBadge("minus", .red, "Remove \(tool.title)") {
+                        withAnimation(NotchAccessibility.animation(.smooth(duration: 0.2))) { hidden.append(tool.id) }
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    editBadge(isWide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", .gray, isWide ? "Make \(tool.title) narrow" : "Make \(tool.title) wide") {
+                        withAnimation(NotchAccessibility.animation(.smooth(duration: 0.2))) {
+                            if isWide { wide.removeAll { $0 == tool.id } } else { wide.append(tool.id) }
+                        }
+                    }
+                }
+                .rotationEffect(.degrees(NotchAccessibility.reduceMotion ? 0 : (jiggle ? 0.6 : -0.6)))
+                .onAppear {
+                    guard !NotchAccessibility.reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 0.16).repeatForever(autoreverses: true)) { jiggle = true }
+                }
+                .draggable(tool.id)
+                .dropDestination(for: String.self) { ids, _ in
+                    guard let id = ids.first else { return false }
+                    let full = NotchToolCatalog.arranged(order: order, hidden: []).map(\.id)
+                    withAnimation(NotchAccessibility.animation(.smooth(duration: 0.2))) { order = NotchToolCatalog.moved(full, id, before: tool.id) }
+                    return true
+                }
+        } else {
+            base
+        }
+    }
+
+    private func editBadge(_ symbol: String, _ tint: Color, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                .frame(width: 16, height: 16).background(Circle().fill(tint))
+                .overlay(Circle().stroke(.black.opacity(0.5), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .offset(x: -3, y: -3)
+        .accessibilityLabel(label)
     }
 
     /// A few words under the title for buttons that show state.
@@ -68,6 +124,7 @@ private struct ToolTile: View {
     let tool: NotchTool
     let live: Bool
     let state: String?
+    var width: CGFloat = 104
     let action: () -> Void
     @State private var hovering = false
 
@@ -83,7 +140,7 @@ private struct ToolTile: View {
                     .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
             }
-            .frame(width: 104, height: 58)
+            .frame(width: width, height: 58)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(hovering ? 0.2 : 0.11)))
             .overlay(alignment: .topTrailing) {
                 if !live {

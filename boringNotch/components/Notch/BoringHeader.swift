@@ -60,18 +60,19 @@ struct BoringHeader: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                         .accessibilityLabel("Done editing")
-                        Button(action: { withAnimation(NotchAccessibility.animation(.smooth)) { coordinator.showWidgetGallery.toggle() } }) {
+                        Button(action: { CustomizeWindowController.shared.show() }) {
                             Capsule()
-                                .fill(coordinator.showWidgetGallery ? Color.effectiveAccent : .black)
+                                .fill(.black)
                                 .frame(width: 30, height: 30)
                                 .overlay {
-                                    Image(systemName: coordinator.showWidgetGallery ? "xmark" : "plus")
+                                    Image(systemName: "plus")
                                         .foregroundColor(.white)
                                         .imageScale(.medium)
                                 }
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .accessibilityLabel(coordinator.showWidgetGallery ? "Close the widget gallery" : "Add widgets")
+                        .help("Everything you can put on the notch")
+                        .accessibilityLabel("Customize: add widgets, buttons and tabs")
                     } else {
                         if Defaults[.showMirror] && coordinator.currentView == .home {
                             Button(action: {

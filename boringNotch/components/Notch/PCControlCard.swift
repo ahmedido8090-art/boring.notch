@@ -31,15 +31,17 @@ struct PCControlCard: View {
                 Picker("Quality", selection: $quality) {
                     ForEach(PCQuality.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                .pickerStyle(.segmented).labelsHidden().controlSize(.mini)
+                .frame(width: 236)
                 HStack(spacing: 10) {
                     switchChip("Clipboard", symbol: "doc.on.clipboard", isOn: $clipboard)
                     switchChip("Sound", symbol: "speaker.wave.2", isOn: $sound)
                     switchChip("Pause", symbol: "pause.circle", isOn: $paused)
+                    Spacer(minLength: 0)
                 }
                 transferLine
             }
-            .frame(maxWidth: 220, alignment: .leading)
+            .frame(width: 236, alignment: .leading)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                 chip("Screen", "display", enabled: connected && !paused) { PCScreenViewer.shared.open() }
@@ -147,7 +149,7 @@ struct PCControlCard: View {
                 Image(systemName: symbol).font(.system(size: 11))
                 Text(title).font(.system(size: 8, weight: .semibold))
             }
-            .frame(width: 50, height: 32)
+            .frame(width: 70, height: 32)
             .background(RoundedRectangle(cornerRadius: 7).fill(isOn.wrappedValue ? Color.effectiveAccent.opacity(0.35) : .white.opacity(0.09)))
         }
         .buttonStyle(.plain)

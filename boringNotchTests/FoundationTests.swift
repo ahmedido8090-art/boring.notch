@@ -1063,3 +1063,39 @@ final class HomeWidgetsTests: XCTestCase {
         XCTAssertNil(WidgetKind.music.toolID)
     }
 }
+
+final class ToolsArrangementTests: XCTestCase {
+    func testOrderHidingAndNewButtons() {
+        let all = NotchToolCatalog.all.map(\.id)
+        XCTAssertEqual(NotchToolCatalog.arranged(order: [], hidden: []).map(\.id), all)
+        let custom = NotchToolCatalog.arranged(order: ["eyes", "search"], hidden: ["pin"]).map(\.id)
+        XCTAssertEqual(Array(custom.prefix(2)), ["eyes", "search"])
+        XCTAssertFalse(custom.contains("pin"))
+        XCTAssertEqual(custom.count, all.count - 1, "a button added by a newer build still shows up")
+        XCTAssertEqual(NotchToolCatalog.arranged(order: ["gone-tool", "eyes", "eyes"], hidden: []).map(\.id).filter { $0 == "eyes" }.count, 1)
+    }
+
+    func testMovingOneBeforeAnother() {
+        XCTAssertEqual(NotchToolCatalog.moved(["a", "b", "c", "d"], "d", before: "b"), ["a", "d", "b", "c"])
+        XCTAssertEqual(NotchToolCatalog.moved(["a", "b", "c"], "a", before: "c"), ["b", "a", "c"])
+        XCTAssertEqual(NotchToolCatalog.moved(["a", "b"], "a", before: "a"), ["a", "b"])
+    }
+}
+
+final class AddingWidgetsTests: XCTestCase {
+    func testAddingShrinksOthersWhenNeeded() throws {
+        let full: [WidgetPlacement] = [.init(kind: .music, size: .medium), .init(kind: .calendar, size: .medium)]
+        let updated = try XCTUnwrap(HomeWidgets.adding(.pc, .small, to: full))
+        XCTAssertTrue(HomeWidgets.fits(updated))
+        XCTAssertEqual(updated.last?.kind, .pc)
+        XCTAssertEqual(Set(updated.map(\.kind)), [.music, .calendar, .pc])
+    }
+
+    func testNothingIsAddedTwiceOrWhenEvenTheSmallestCannotFit() {
+        let crowded: [WidgetPlacement] = [.init(kind: .music, size: .small), .init(kind: .calendar, size: .small), .init(kind: .mirror, size: .small),
+                                         .init(kind: .pc, size: .small), .init(kind: .tool("search"), size: .small)]
+        XCTAssertFalse(HomeWidgets.fits(crowded) && HomeWidgets.fits(crowded + [.init(kind: .tool("eyes"), size: .small)]))
+        XCTAssertNil(HomeWidgets.adding(.music, .small, to: crowded), "already there")
+        XCTAssertNil(HomeWidgets.adding(.tool("eyes"), .small, to: crowded + [.init(kind: .tool("night"), size: .small), .init(kind: .tool("sounds"), size: .small)]))
+    }
+}

@@ -49,13 +49,11 @@ final class BoringViewCoordinator: ObservableObject {
     @Published var helloAnimationRunning: Bool = false
     /// Layout edit mode: the pencil in the notch's header. While it is on the notch stays open.
     @Published private(set) var isEditingLayout = false
-    @Published var showWidgetGallery = false
     private var holdingNotchOpen = false
 
     func setEditingLayout(_ on: Bool) {
         guard on != isEditingLayout else { return }
         isEditingLayout = on
-        showWidgetGallery = false
         if on, !holdingNotchOpen {
             holdingNotchOpen = true
             SharingStateManager.shared.beginInteraction()
