@@ -115,9 +115,42 @@ class ScreenSender:
         for line in proc.stderr:
             log.info("ffmpeg: %s", line.decode(errors="replace").strip())
 
+    @staticmethod
+    def wake_display():
+        """Asks Windows to turn the display on: a one-pixel nudge of the pointer and back, plus a reset of the display timer.
+        Does nothing if the monitor itself is switched off or unplugged: then there is no picture to capture."""
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x00000002)  # ES_DISPLAY_REQUIRED, once
+            ctypes.windll.user32.mouse_event(0x0001, 1, 0, 0, 0)
+            ctypes.windll.user32.mouse_event(0x0001, -1, 0, 0, 0)
+        except Exception:
+            log.exception("couldn't wake the display")
+
+    def watch_display(self, session, mine, progress):
+        """No pictures for a few seconds means the PC has no display to capture (monitor off, or asleep). Try to wake it once,
+        and tell the Mac if that doesn't help, so its window can say so instead of just staying black."""
+        told, nudged = False, 0.0
+        while self.generation == mine and session.alive:
+            time.sleep(0.5)
+            quiet = time.time() - progress["last"]
+            if quiet > 2.5 and time.time() - nudged > 10:
+                nudged = time.time()
+                log.info("no pictures for %.1f s: waking the display", quiet)
+                self.wake_display()
+            if quiet > 6 and not told:
+                told = True
+                log.info("display still off")
+                session.send_json("status", {"cmd": "pcDisplay", "off": True})
+            elif quiet < 1 and told:
+                told = False
+                session.send_json("status", {"cmd": "pcDisplay", "off": False})
+
     def pump(self, session, proc, mine):
         buffer = bytearray()
         sent = 0
+        progress = {"last": time.time()}
+        threading.Thread(target=self.watch_display, args=(session, mine, progress), daemon=True).start()
         while self.generation == mine and session.alive:
             chunk = proc.stdout.read1(65536)
             if not chunk:
@@ -133,6 +166,7 @@ class ScreenSender:
                 if not session.send("videoFromPC", struct.pack(">d", time.time()) + frame):
                     return
                 sent += 1
+                progress["last"] = time.time()
         log.info("screen pump ended after %d pictures", sent)
 
 

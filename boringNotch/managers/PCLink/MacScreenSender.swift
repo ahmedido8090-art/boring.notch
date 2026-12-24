@@ -209,7 +209,13 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     /// Wires the start and stop commands that arrive from the PC.
     static func install() {
         PCLinkClient.shared.onMessage(.status) { payload in
-            guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], json["cmd"] as? String == "watchMac" else { return }
+            guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] else { return }
+            if json["cmd"] as? String == "pcDisplay" {
+                let off = json["off"] as? Bool == true
+                DispatchQueue.main.async { PCScreenViewer.shared.setDisplayOff(off) }
+                return
+            }
+            guard json["cmd"] as? String == "watchMac" else { return }
             DispatchQueue.main.async {
                 MacScreenSender.shared.sendAudio = json["audio"] as? Bool == true && Defaults[.pcLinkSound]
                 let wanted = PCQuality(wire: json["quality"])

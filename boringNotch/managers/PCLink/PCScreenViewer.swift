@@ -154,6 +154,12 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
     let renderer = PCVideoRenderer()
     private var window: NSWindow?
     private var statsLabel: NSTextField?
+    private var displayOffLabel: NSTextField?
+
+    /// The PC says it has no picture to send (its monitor is off or disconnected): say so over the black window.
+    func setDisplayOff(_ off: Bool) {
+        displayOffLabel?.isHidden = !off
+    }
     @Published private(set) var isOpen = false
 
     override init() {
@@ -205,6 +211,18 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
         label.autoresizingMask = [.maxXMargin, .maxYMargin]
         content.addSubview(label)
         statsLabel = label
+        let off = NSTextField(labelWithString: String(localized: "The PC's display is off, so there is no picture.\nControl and sound still work. Turn the monitor back on, or use a dummy HDMI plug."))
+        off.textColor = .white
+        off.alignment = .center
+        off.font = .systemFont(ofSize: 14, weight: .medium)
+        off.backgroundColor = NSColor.black.withAlphaComponent(0.7)
+        off.drawsBackground = true
+        off.isHidden = true
+        off.sizeToFit()
+        off.frame.origin = NSPoint(x: (size.width - off.frame.width) / 2, y: (size.height - off.frame.height) / 2)
+        off.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        content.addSubview(off)
+        displayOffLabel = off
         renderer.onStats = { [weak self] stats in
             let rtt = PCLinkClient.shared.status.roundTripMs.map { String(format: "ping %.0f ms", $0) } ?? "ping —"
             let transit = stats.transitMs.map { String(format: "transit %.0f ms", $0) } ?? "transit —"
@@ -228,6 +246,7 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
         PCLinkClient.shared.watchPC(false)
         renderer.reset()
         window = nil
+        displayOffLabel = nil
         isOpen = false
     }
 }
