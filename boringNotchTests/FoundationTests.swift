@@ -906,3 +906,40 @@ final class AudioPCMTests: XCTestCase {
         XCTAssertNil(AudioPCM.unpack(AudioPCM.pack(sampleRate: 48_000, channels: 2, samples: Data(count: 7))), "a half sample")
     }
 }
+
+final class FileTransferTests: XCTestCase {
+    func testNamesCannotEscapeOrBeSpecial() {
+        XCTAssertEqual(PCFile.safeName("../../etc/passwd"), "passwd")
+        XCTAssertEqual(PCFile.safeName("C:\\Users\\x\\NUL.txt"), "_NUL.txt")
+        XCTAssertEqual(PCFile.safeName("a<b>c?.txt"), "abc.txt")
+        XCTAssertEqual(PCFile.safeName(".."), "file")
+        XCTAssertEqual(PCFile.safeName("   "), "file")
+        XCTAssertLessThanOrEqual(PCFile.safeName(String(repeating: "x", count: 400) + ".pdf").count, 120)
+        XCTAssertTrue(PCFile.safeName(String(repeating: "x", count: 400) + ".pdf").hasSuffix(".pdf"))
+    }
+
+    func testNeverOverwrites() {
+        XCTAssertEqual(PCFile.uniqueName("a.txt") { _ in false }, "a.txt")
+        XCTAssertEqual(PCFile.uniqueName("a.txt") { ["a.txt", "a (1).txt"].contains($0) }, "a (2).txt")
+        XCTAssertEqual(PCFile.uniqueName("noext") { $0 == "noext" }, "noext (1)")
+    }
+
+    func testChunksRoundTripAndRefuseEmptyOnes() {
+        let packed = PCFile.chunk(id: 7, offset: 300, bytes: Data([1, 2, 3]))
+        let parsed = PCFile.parseChunk(packed)
+        XCTAssertEqual(parsed?.id, 7)
+        XCTAssertEqual(parsed?.offset, 300)
+        XCTAssertEqual(parsed?.bytes, Data([1, 2, 3]))
+        XCTAssertNil(PCFile.parseChunk(Data(count: 12)))
+        // Same bytes as the PC side's pack_chunk(7, 300, b"\x01\x02\x03").
+        XCTAssertEqual(Array(packed), [0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1, 44, 1, 2, 3])
+    }
+
+    func testQualityStepsDownInWeight() {
+        XCTAssertGreaterThan(PCQuality.sharp.macBitsPerSecond, PCQuality.balanced.macBitsPerSecond)
+        XCTAssertGreaterThan(PCQuality.balanced.macBitsPerSecond, PCQuality.fast.macBitsPerSecond)
+        XCTAssertEqual(PCQuality(wire: "nonsense"), .balanced)
+        XCTAssertEqual(PCQuality(wire: nil), .balanced)
+        XCTAssertEqual(PCQuality(wire: "fast"), .fast)
+    }
+}

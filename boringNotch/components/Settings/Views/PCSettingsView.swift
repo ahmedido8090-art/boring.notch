@@ -17,6 +17,8 @@ struct PCSettingsView: View {
     @Default(.pcLinkShareClipboard) private var shareClipboard
     @Default(.pcLinkSound) private var sound
     @Default(.pcLinkSoundCushionMs) private var cushion
+    @Default(.pcLinkQuality) private var quality
+    @Default(.pcLinkAllowFiles) private var allowFiles
     @State private var confirming: PCPower.Action?
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
@@ -72,8 +74,27 @@ struct PCSettingsView: View {
                             }
                             HelpText("Wi-Fi delivers data in short bursts, so the PC's sound is held back a little to stay smooth, and the picture is held back by the same amount so they stay together. Raise it if the sound crackles, lower it for a more immediate picture, or turn the sound off for an instant picture.")
                         }
-                        Button("Open my PC's screen") { PCScreenViewer.shared.open() }
-                            .disabled(status.state != .connected)
+                        Picker("Picture quality", selection: $quality) {
+                            ForEach(PCQuality.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        HelpText(LocalizedStringKey(quality.detail + ". Changing it restarts the picture for a moment."))
+                        Toggle("Let the PC put files in Downloads", isOn: $allowFiles)
+                        HStack {
+                            Button("Open my PC's screen") { PCScreenViewer.shared.open() }
+                            Button("Send files to the PC…") { PCFileTransfer.chooseAndSend() }
+                        }
+                        .disabled(status.state != .connected)
+                        if let text = status.transferText {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(text).font(.caption)
+                                if let fraction = status.transferFraction { ProgressView(value: fraction) }
+                            }
+                        }
+                        if let received = status.lastReceived {
+                            Button("Show \(received.lastPathComponent) in Finder") { NSWorkspace.shared.activateFileViewerSelecting([received]) }
+                                .buttonStyle(.link)
+                        }
                     } else {
                         HelpText("On the PC, right-click the companion's tray icon and choose “Pair a new Mac…”. It shows a six-digit code for two minutes.")
                         HStack {

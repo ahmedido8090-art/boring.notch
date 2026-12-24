@@ -165,8 +165,18 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
         PCLinkClient.shared.onDisconnect { renderer.reset() }
     }
 
+    private var qualityWatcher: Task<Void, Never>?
+
     func open() {
         PCLinkClient.shared.watchPC(true)
+        if qualityWatcher == nil {
+            // Changing the quality while the window is open restarts the picture at the new setting.
+            qualityWatcher = Task { @MainActor [weak self] in
+                for await _ in Defaults.updates(.pcLinkQuality, initial: false) {
+                    if self?.isOpen == true { PCLinkClient.shared.watchPC(true) }
+                }
+            }
+        }
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -254,6 +264,24 @@ final class PCInputView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    // Drop files on the picture to send them to the PC.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { Defaults[.pcLinkPaused] ? [] : .copy }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        guard !urls.isEmpty else { return false }
+        PCFileTransfer.shared.send(urls: urls)
+        return true
+    }
+
     private var allowed: Bool { Defaults[.pcLinkControlPC] && !Defaults[.pcLinkPaused] }
 
     override func updateTrackingAreas() {

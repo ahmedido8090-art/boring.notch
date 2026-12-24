@@ -82,7 +82,10 @@ class ClipboardSync:
         self.app = app
         self.last_seq = user32.GetClipboardSequenceNumber()
         self.running = False
-        self.share = True
+
+    @property
+    def share(self):
+        return self.app.settings.get("clipboard", True)
 
     def on_connect(self, session):
         self.last_seq = user32.GetClipboardSequenceNumber()  # what was copied before connecting stays private

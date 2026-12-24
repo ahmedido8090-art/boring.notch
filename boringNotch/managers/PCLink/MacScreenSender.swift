@@ -24,9 +24,13 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     /// What the PC sees of the screen, for turning its mouse positions back into points.
     private(set) var displayFrame = CGRect.zero
 
-    func start() {
+    /// What the PC asked for; it decides the size and bit rate of what is sent.
+    private(set) var quality = PCQuality.balanced
+
+    func start(quality: PCQuality = .balanced) {
         queue.async { [self] in
             guard !running else { return }
+            self.quality = quality
             running = true
             Task { await self.begin() }
         }
@@ -43,6 +47,8 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         }
     }
 
+    var isRunning: Bool { queue.sync { running } }
+
     func requestKeyFrame() { queue.async { self.needKeyFrame = true } }
 
     private func begin() async {
@@ -55,14 +61,14 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
             // Up to 1440 tall: the PC's 1080p screen then shrinks it, which keeps small text crisp.
-            let scale = min(1, 1440.0 / Double(display.height))
+            let scale = min(1, quality.macMaxHeight / Double(display.height))
             let width = Int((Double(display.width) * scale / 2).rounded()) * 2
             let height = Int((Double(display.height) * scale / 2).rounded()) * 2
             displayFrame = display.frame
             let config = SCStreamConfiguration()
             config.width = width
             config.height = height
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+            config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(quality.framesPerSecond))
             config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
             config.showsCursor = true
             // Say which colours these are, so the PC's player doesn't guess (untagged video looks washed out).
@@ -100,9 +106,9 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         set(kVTCompressionPropertyKey_RealTime, kCFBooleanTrue)
         set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
         set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
-        set(kVTCompressionPropertyKey_ExpectedFrameRate, 60 as CFNumber)
-        set(kVTCompressionPropertyKey_AverageBitRate, 14_000_000 as CFNumber)
-        set(kVTCompressionPropertyKey_DataRateLimits, [14_000_000 / 8 * 2, 1] as CFArray)
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, quality.framesPerSecond as CFNumber)
+        set(kVTCompressionPropertyKey_AverageBitRate, quality.macBitsPerSecond as CFNumber)
+        set(kVTCompressionPropertyKey_DataRateLimits, [quality.macBitsPerSecond / 8 * 2, 1] as CFArray)
         set(kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2)
         set(kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2)
         set(kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2)
@@ -206,7 +212,18 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], json["cmd"] as? String == "watchMac" else { return }
             DispatchQueue.main.async {
                 MacScreenSender.shared.sendAudio = json["audio"] as? Bool == true && Defaults[.pcLinkSound]
-                if json["on"] as? Bool == true, !Defaults[.pcLinkPaused] { MacScreenSender.shared.start() } else { MacScreenSender.shared.stop() }
+                let wanted = PCQuality(wire: json["quality"])
+                if json["on"] as? Bool == true, !Defaults[.pcLinkPaused] {
+                    if MacScreenSender.shared.isRunning, MacScreenSender.shared.quality != wanted {
+                        // A different quality means a fresh encoder: stop, give it a moment, start again.
+                        MacScreenSender.shared.stop()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MacScreenSender.shared.start(quality: wanted) }
+                    } else {
+                        MacScreenSender.shared.start(quality: wanted)
+                    }
+                } else {
+                    MacScreenSender.shared.stop()
+                }
             }
         }
         PCLinkClient.shared.onDisconnect { MacScreenSender.shared.stop() }

@@ -31,8 +31,9 @@ class ScreenSender:
             return
         if cmd.get("cmd") == "watchPC":
             if cmd.get("on"):
-                self.start(session)
-                if cmd.get("audio") and self.audio_sender:
+                self.start(session, quality=cmd.get("quality", "balanced"))
+                self.app.activity(f"{session.name} is watching this PC ({cmd.get('quality', 'balanced')})")
+                if cmd.get("audio") and self.audio_sender and self.app.settings.get("sound", True):
                     self.audio_sender.start(session)
             else:
                 self.stop()
@@ -55,7 +56,10 @@ class ScreenSender:
                 pass
             log.info("screen stream stopped")
 
-    def start(self, session, fps=60, bitrate="12M"):
+    QUALITIES = {"sharp": (60, "24M"), "balanced": (60, "12M"), "fast": (30, "5M")}
+
+    def start(self, session, quality="balanced"):
+        fps, bitrate = self.QUALITIES.get(quality, self.QUALITIES["balanced"])
         self.stop()
         self.generation += 1
         mine = self.generation
@@ -111,6 +115,12 @@ class MacViewer:
     def is_open(self):
         return self.proc is not None and self.proc.poll() is None
 
+    def restart_quality(self):
+        """Quality changed while the window is open: ask the Mac for a fresh stream at the new setting."""
+        session = self.app.session
+        if session and self.is_open():
+            session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.app.quality})
+
     def open(self):
         session = self.app.session
         if not session:
@@ -126,7 +136,8 @@ class MacViewer:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
             self.pictures = 0
         threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
-        session.send_json("status", {"cmd": "watchMac", "on": True, "audio": True})
+        session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.app.quality})
+        self.app.activity("Opened the Mac's screen")
         if self.audio_player:
             self.audio_player.open()
         log.info("Mac viewer opened")
@@ -190,6 +201,9 @@ def install(app):
     screen = ScreenSender(app)
     viewer = MacViewer(app)
     app.features += [screen, viewer]
+    app.screen_busy = lambda: screen.proc is not None
+    app.viewer = viewer
+    app.screen = screen
     from bn_audio import AudioPlayer, AudioSender
     screen.audio_sender = AudioSender(app, viewer)
     viewer.audio_player = AudioPlayer(app)

@@ -25,6 +25,10 @@ final class PCLinkStatus: ObservableObject {
     @Published var pcName = ""
     @Published var roundTripMs: Double?
     @Published var pairingMessage: String?
+    /// File transfers: what is happening, how far along (0...1), and the last file that arrived here.
+    @Published var transferText: String?
+    @Published var transferFraction: Double?
+    @Published var lastReceived: URL?
 }
 
 /// The pinned certificate and the token, kept in the Keychain.
@@ -131,6 +135,14 @@ final class PCLinkClient: @unchecked Sendable {
         }
     }
 
+    /// Like `send`, but says when the bytes have been handed to the network (so a large transfer can pace itself).
+    func send(_ kind: PCLink.Kind, _ payload: Data, completion: @escaping (Bool) -> Void) {
+        queue.async { [self] in
+            guard authenticated, let connection else { return completion(false) }
+            connection.send(content: PCLink.encode(.init(kind: kind, payload: payload)), completion: .contentProcessed { completion($0 == nil) })
+        }
+    }
+
     func sendJSON<T: Encodable>(_ kind: PCLink.Kind, _ value: T) {
         if let data = try? JSONEncoder().encode(value) { send(kind, data) }
     }
@@ -146,7 +158,8 @@ final class PCLinkClient: @unchecked Sendable {
 
     /// Asks the PC to start or stop sending its screen.
     func watchPC(_ on: Bool) {
-        sendJSON(.status, ["cmd": PCLinkValue.string("watchPC"), "on": PCLinkValue.bool(on), "audio": PCLinkValue.bool(Defaults[.pcLinkSound])])
+        sendJSON(.status, ["cmd": PCLinkValue.string("watchPC"), "on": PCLinkValue.bool(on), "audio": PCLinkValue.bool(Defaults[.pcLinkSound]),
+                           "quality": PCLinkValue.string(Defaults[.pcLinkQuality].rawValue)])
         PCAudioPlayer.shared.setOpen(on && Defaults[.pcLinkSound])
     }
 
@@ -371,3 +384,12 @@ extension Defaults.Keys {
     /// How much sound the Mac holds back before playing the PC's, in milliseconds.
     static let pcLinkSoundCushionMs = Key<Double>("pcLinkSoundCushionMs", default: 110)
 }
+
+extension Defaults.Keys {
+    /// How the PC's screen is encoded when watched here.
+    static let pcLinkQuality = Key<PCQuality>("pcLinkQuality", default: .balanced)
+    /// Whether the PC may put files in Downloads.
+    static let pcLinkAllowFiles = Key<Bool>("pcLinkAllowFiles", default: true)
+}
+
+extension PCQuality: Defaults.Serializable {}

@@ -36,6 +36,11 @@ enum PCLink {
         case pong = 0x61
         case pause = 0x70
         case status = 0x71
+        /// Files: an offer (JSON id, name, size), numbered chunks, a closing hash, or a cancel.
+        case fileOffer = 0x80
+        case fileChunk = 0x81
+        case fileDone = 0x82
+        case fileCancel = 0x83
     }
 
     struct Message: Equatable {

@@ -19,6 +19,8 @@ struct NotchTool: Identifiable, Equatable {
         case toggle
         case eyeBreakNow
         case lowPowerMode
+        /// Opens the PC's screen (or its settings when there is no PC to open).
+        case openPC
     }
 
     let id: String
@@ -55,6 +57,8 @@ enum NotchToolCatalog {
               feature: .hapticFeedback, action: .toggle),
         .init(id: "sounds", title: String(localized: "Sounds"), symbol: "speaker.wave.2", hint: String(localized: "Soft sound effects"),
               feature: .soundEffects, action: .toggle),
+        .init(id: "pc", title: String(localized: "My PC"), symbol: "display", hint: String(localized: "See and control it"),
+              feature: nil, action: .openPC),
         .init(id: "watch", title: String(localized: "Apple Watch"), symbol: "applewatch", hint: String(localized: "Pairing address and code"),
               feature: .watchBridge, action: .settings(.watch)),
         .init(id: "layout", title: String(localized: "Layout"), symbol: "rectangle.3.group", hint: String(localized: "Reorder and presets"),

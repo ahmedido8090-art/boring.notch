@@ -14,6 +14,7 @@ struct ToolsPanelView: View {
     @Default(.featureFlagOverrides) private var overrides
     @ObservedObject private var battery = BatteryStatusViewModel.shared
     @ObservedObject private var watch = WatchBridge.shared
+    @ObservedObject private var pc = PCLinkClient.shared.status
     @State private var note: String?
 
     var body: some View {
@@ -56,6 +57,15 @@ struct ToolsPanelView: View {
         case "low-power": return battery.isInLowPowerMode ? String(localized: "On") : String(localized: "Off")
         case "night", "haptics", "sounds", "privacy": return String(localized: "On")
         case "watch": return watch.isRunning ? Defaults[.watchPairingCode] : nil
+        case "pc":
+            switch pc.state {
+            case .connected: return pc.roundTripMs.map { String(localized: "Connected · \(Int($0.rounded())) ms") } ?? String(localized: "Connected")
+            case .connecting: return String(localized: "Connecting…")
+            case .paused: return String(localized: "Paused")
+            case .notPaired: return String(localized: "Not paired")
+            case .off: return String(localized: "Off")
+            case .failed: return String(localized: "Can't reach it")
+            }
         default: return nil
         }
     }
@@ -86,6 +96,12 @@ struct ToolsPanelView: View {
                 feature.setEnabled(!wasLive)
                 NightModeClock.shared.refresh()
                 note = wasLive ? String(localized: "\(tool.title) off") : String(localized: "\(tool.title) on")
+            }
+        case .openPC:
+            if pc.state == .connected {
+                PCScreenViewer.shared.open()
+            } else {
+                openSettings(.pc)
             }
         case .eyeBreakNow:
             EyeBreakManager.shared.preview()

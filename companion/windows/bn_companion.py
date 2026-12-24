@@ -78,7 +78,9 @@ class Pairing:
         self.expires = 0.0
         self.fails = 0
         self.locked_until = 0.0
-        self.tokens = set(read_json(DATA / "tokens.json", []))  # sha256 hex of each issued token
+        stored = read_json(DATA / "tokens.json", [])
+        # {sha256 of token: {"name", "paired", "seen"}}. Older versions stored just a list of hashes: keep those working.
+        self.tokens = stored if isinstance(stored, dict) else {h: {"name": "Mac", "paired": None, "seen": None} for h in stored}
 
     def open(self):
         with self.lock:
@@ -101,7 +103,7 @@ class Pairing:
         with self.lock:
             return self.code is not None and time.time() < self.expires and time.time() >= self.locked_until
 
-    def try_pair(self, proof: str, fingerprint: str):
+    def try_pair(self, proof: str, fingerprint: str, name: str = "Mac"):
         """Returns (token, pc_proof) on success, or (None, reason)."""
         with self.lock:
             now = time.time()
@@ -119,8 +121,8 @@ class Pairing:
                     return None, "locked"
                 return None, "wrong"
             token = secrets.token_hex(32)
-            self.tokens.add(hashlib.sha256(token.encode()).hexdigest())
-            write_json(DATA / "tokens.json", sorted(self.tokens))
+            self.tokens[hashlib.sha256(token.encode()).hexdigest()] = {"name": name, "paired": time.time(), "seen": time.time()}
+            write_json(DATA / "tokens.json", self.tokens)
             pc_proof = link.pairing_proof(self.code, "pc", fingerprint)
         self.close()
         log.info("paired a Mac")
@@ -128,12 +130,26 @@ class Pairing:
 
     def valid_token(self, token: str):
         digest = hashlib.sha256(token.encode()).hexdigest()
-        return any(link.matches(digest, known) for known in self.tokens)
+        for known in list(self.tokens):
+            if link.matches(digest, known):
+                self.tokens[known]["seen"] = time.time()
+                return True
+        return False
+
+    def listing(self):
+        return [{"id": h[:12], "name": v.get("name", "Mac"), "paired": v.get("paired"), "seen": v.get("seen")} for h, v in self.tokens.items()]
+
+    def forget(self, short_id: str):
+        with self.lock:
+            for h in [h for h in self.tokens if h[:12] == short_id]:
+                del self.tokens[h]
+            write_json(DATA / "tokens.json", self.tokens)
+        log.info("forgot a paired Mac")
 
     def forget_all(self):
         with self.lock:
             self.tokens.clear()
-            write_json(DATA / "tokens.json", [])
+            write_json(DATA / "tokens.json", {})
         log.info("forgot every paired Mac")
 
 
@@ -177,18 +193,34 @@ class App:
         self.cert_path, self.key_path, self.fingerprint = ensure_certificate()
         self.pairing = Pairing()
         self.session = None
-        self.paused = read_json(DATA / "settings.json", {}).get("paused", False)
-        self.allow_control_mac = True  # this PC may control the Mac from the 'My Mac' window
-        self.allow_control = True  # the Mac may type on this PC (always on once paired, as chosen)
+        self.settings = read_json(DATA / "settings.json", {})
+        self.paused = self.settings.get("paused", False)
+        self.allow_control_mac = self.settings.get("allow_control_mac", True)  # this PC may control the Mac from the 'My Mac' window
+        self.allow_control = self.settings.get("allow_control", True)  # the Mac may type on this PC
+        self.allow_files = self.settings.get("allow_files", True)  # the Mac may put files in Downloads
+        self.quality = self.settings.get("quality", "balanced") if self.settings.get("quality") in ("sharp", "balanced", "fast") else "balanced"
+        self.connected_since = None
+        self.activity_log = []  # newest last: (time, text)
+        self.notify = lambda title, text: None  # the tray replaces this
         self.handlers = {}  # kind -> fn(session, payload); features register themselves
         self.features = []
         self.menu_items = []  # (label, callback) pairs that features add to the tray menu
         self.stop_event = threading.Event()
 
+    def save_settings(self):
+        self.settings.update(paused=self.paused, allow_control_mac=self.allow_control_mac, allow_control=self.allow_control,
+                             allow_files=self.allow_files, quality=self.quality)
+        write_json(DATA / "settings.json", self.settings)
+
+    def activity(self, text: str):
+        self.activity_log.append((time.time(), text))
+        del self.activity_log[:-100]
+        log.info("activity: %s", text)
+
     def set_paused(self, value: bool):
         self.paused = value
-        write_json(DATA / "settings.json", {"paused": value})
-        log.info("paused=%s", value)
+        self.save_settings()
+        self.activity("Sharing paused" if value else "Sharing resumed")
         if value and self.session:
             self.session.close()
 
@@ -235,6 +267,8 @@ class App:
             session.close()
             if self.session is session:
                 self.session = None
+                self.connected_since = None
+                self.activity(f"{session.name} disconnected")
                 for f in self.features:
                     f.on_disconnect()
                 log.info("Mac disconnected")
@@ -261,7 +295,7 @@ class App:
             session.name = str(body.get("name", "Mac"))[:40]
             session.send_json("hello", {"v": 1, "paused": self.paused, "pairing": self.pairing.is_open()})
         elif kind == "pairProof":
-            token, extra = self.pairing.try_pair(str(body.get("proof", "")), self.fingerprint)
+            token, extra = self.pairing.try_pair(str(body.get("proof", "")), self.fingerprint, session.name)
             if token:
                 session.send_json("pairResult", {"ok": True, "token": token, "proof": extra})
             else:
@@ -280,7 +314,8 @@ class App:
                 if old:
                     old.close()
                 session.send_json("authResult", {"ok": True, "name": socket.gethostname()})
-                log.info("Mac %s connected", session.name)
+                self.connected_since = time.time()
+                self.activity(f"{session.name} connected")
                 for f in self.features:
                     f.on_connect(session)
             else:
@@ -311,6 +346,7 @@ def run_tray(app: App):
 
     def pair(icon, item):
         code = app.pairing.open()
+        app.activity("Pairing opened")
         message("Pair a Mac", f"Type this code on your Mac, in Boring Notch settings → My PC:\n\n{code}\n\nIt works for 2 minutes.")
 
     def toggle_pause(icon, item):
@@ -327,8 +363,16 @@ def run_tray(app: App):
         icon.stop()
         os._exit(0)
 
+    def open_ui(icon=None, item=None):
+        try:
+            import bn_ui
+            bn_ui.open_window(app)
+        except Exception:
+            log.exception("couldn't open the companion window")
+
     extra = [pystray.MenuItem(label, (lambda cb: lambda icon, item: cb())(callback)) for label, callback in app.menu_items]
     menu = pystray.Menu(
+        pystray.MenuItem("Open companion", open_ui, default=True),
         pystray.MenuItem(lambda item: "Connected to " + app.session.name if app.session else "Waiting for the Mac", None, enabled=False),
         *extra,
         pystray.MenuItem("Pair a new Mac…", pair),
@@ -337,6 +381,7 @@ def run_tray(app: App):
         pystray.MenuItem("Quit", quit_app),
     )
     icon = pystray.Icon("BNCompanion", icon_image(True), "Boring Notch companion", menu)
+    app.notify = lambda title, text: icon.notify(text, title)
 
     def watcher():
         # A file named pair.now asks for the pairing code too: handy for setting up without the mouse.
@@ -359,12 +404,14 @@ def main():
     except Exception:
         pass
     app = App()
-    for module in ("bn_features",):
+    for module in ("bn_features", "bn_files", "bn_ui"):
         try:
             mod = __import__(module)
             mod.install(app)
         except ImportError:
             pass
+        except Exception:
+            log.exception("couldn't start %s", module)
     threading.Thread(target=app.serve, daemon=True).start()
     if "--no-tray" in sys.argv:
         while True:
