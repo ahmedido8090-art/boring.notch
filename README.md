@@ -140,23 +140,29 @@ It talks to the Mac over plain HTTP on the local network, because watchOS does n
 
 ### Edit the notch
 
-Tap the pencil in the open notch (beside the gear): widgets wiggle, each gets a remove badge and a size button, drag to reorder, and the gear becomes a + that lists everything you can add. Tabs can be dragged and removed the same way. Presets in Settings → Layout save and restore the whole arrangement.
+Tap the pencil in the open notch (beside the gear) and it changes to **Done**. While it is on:
+
+- **Home tab**: widgets wiggle; each has a remove badge and a size button (small, medium, large), and you drag them to reorder.
+- **Tools tab**: every button can be removed, made wide, or dragged to a new place.
+- **Tabs**: drag to reorder, remove with the badge.
+- **+**: opens the *Customize the notch* window with everything you can put on the notch: widgets and Tools buttons (adding one shrinks the others if there isn't room), the Tools tab, and the tab bar.
+
+Presets in Settings → Layout save and restore the whole arrangement.
 
 ### My PC (Windows companion)
 
-Settings → My PC pairs the Mac with a small Windows companion (`companion/windows`, Python) over your local network. Once paired:
+Pairs the Mac with a small Windows program (`companion/windows`, Python) over your local network. **Setup is in [companion/windows/README.md](companion/windows/README.md)**; then pair in Settings → My PC with the six-digit code the PC shows. Once paired:
 
-- see each other's screen in a window (H.264, hardware encoded; around 60 fps), with the other machine's sound;
-- control each other with mouse and keyboard (Ctrl on the PC is Cmd on the Mac);
-- share copied text, and lock, sleep, restart or shut down the other machine.
+- **Screen**: see each other's screen in a window (H.264, hardware encoded, up to 60 fps) with the other machine's sound. Quality is Auto, Sharp, Balanced or Fast.
+- **Control**: mouse and keyboard both ways (Ctrl on the PC is Cmd on the Mac); lock, sleep, restart or shut down the other machine.
+- **Clipboard**: copied text and pictures both ways, with a history on each side.
+- **Files**: drop files on the notch's **Send to PC** zone, or use the item menu on the shelf. Files from the PC wait on the shelf and are never saved until you drag them out or choose **Save to…**.
+- **In the notch**: the **My PC** button in the Tools tab opens a card with all of this, and it can be a Home widget.
+- **Updates**: the Mac app carries the companion's files and updates the PC over the link; a bad update rolls itself back.
 
-Files from the PC land on the notch's shelf, not in Downloads: drag one out to put it where you want, or choose **Save to…** from its menu; a file you never keep is deleted after a week. The shelf tab has a **Send to PC** drop zone, and shelf items have **Send to PC** in their menu.
+Everything travels over one TLS connection on port 48800. The Mac pins the PC's certificate at pairing and proves itself with a token kept in the Keychain. Pause sharing, control, clipboard, sound, files and updates each have a switch.
 
-The Mac app carries the companion's files and updates the PC's copy over the link whenever it is behind (Settings → My PC → "Keep the PC's companion up to date", or **Update now**). The PC checks every file (own module names only, size limits, hash, must compile), installs them with `bn_watchdog.py`, and goes back to the old version by itself if the new one doesn't start. `bn_watchdog.py` is the one file an update never replaces, so it is copied by hand once. The PC can turn updates off in its companion window.
-
-Everything travels over TLS on port 48800; the Mac pins the PC's certificate when you pair with a six-digit code shown by the companion, then proves itself with a token kept in the Keychain. Pause sharing, control and clipboard each have a switch. The companion needs ffmpeg (with NVENC) and Python on the PC; see `companion/windows/README.md`.
-
-- Control is on by default once paired, so only pair machines you trust and keep them on a network you trust.
+- Control is on once paired, so only pair machines you trust on a network you trust.
 - A sleeping or powered-off PC can't be woken (no Wake-on-LAN).
 - Over Wi-Fi the sound is held back about 110 ms (and the picture by the same amount) so it stays smooth; the "Smooth sound" slider changes that.
 

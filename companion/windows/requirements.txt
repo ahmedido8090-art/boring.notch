@@ -1,0 +1,4 @@
+cryptography
+pystray
+pillow
+pyaudiowpatch

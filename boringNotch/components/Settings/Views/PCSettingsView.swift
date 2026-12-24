@@ -37,7 +37,7 @@ struct PCSettingsView: View {
             Section {
                 Toggle("Connect to my PC", isOn: $enabled)
                 if enabled {
-                    TextField("PC address", text: $host, prompt: Text("192.168.1.2"))
+                    TextField("PC address", text: $host, prompt: Text("192.168.1.20"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { PCLinkClient.shared.refresh() }
                     LabeledContent("Status") {
