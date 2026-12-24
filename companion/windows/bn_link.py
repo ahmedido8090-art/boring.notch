@@ -1,4 +1,6 @@
-"""Wire format shared with the Mac app (Shared/PCLinkProtocol.swift). Keep the two in step."""
+"""Wire format shared with the Mac app (Shared/PCLinkProtocol.swift). Keep the two in step.
+
+This file also tells the Mac which companion build the PC runs: the Mac updates the PC when it differs."""
 import hashlib
 import hmac
 import struct
