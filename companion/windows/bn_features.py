@@ -99,6 +99,8 @@ class MacViewer:
         self.proc = None
         self.lock = threading.Lock()
         self.pictures = 0
+        self.last_report = time.time()
+        self.reported = 0
 
     def is_open(self):
         return self.proc is not None and self.proc.poll() is None
@@ -110,9 +112,11 @@ class MacViewer:
         with self.lock:
             if self.is_open():
                 return True
-            cmd = [str(FFPLAY), "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay",
-                   "-framedrop", "-probesize", "32", "-analyzeduration", "0", "-window_title", "My Mac",
-                   "-x", "1280", "-y", "800", "-f", "h264", "-i", "pipe:0"]
+            # A raw H.264 stream has no timestamps, so ffplay would assume 25 pictures a second and fall further behind
+            # at 60. Telling it the real rate and to follow the clock of the arriving data keeps it live.
+            cmd = [str(FFPLAY), "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer+discardcorrupt", "-flags", "low_delay",
+                   "-framedrop", "-sync", "ext", "-probesize", "32", "-analyzeduration", "0", "-framerate", "60",
+                   "-window_title", "My Mac", "-x", "1280", "-y", "800", "-f", "h264", "-i", "pipe:0"]
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
             self.pictures = 0
         threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
@@ -135,6 +139,11 @@ class MacViewer:
             proc.stdin.write(payload[8:])
             proc.stdin.flush()
             self.pictures += 1
+            now = time.time()
+            if now - self.last_report >= 5:
+                lag = (now - struct.unpack(">d", payload[:8])[0]) * 1000
+                log.info("Mac pictures: %.1f/s, apparent transit %.0f ms (clocks not aligned)", (self.pictures - self.reported) / (now - self.last_report), lag)
+                self.last_report, self.reported = now, self.pictures
         except (OSError, ValueError):
             pass
 
