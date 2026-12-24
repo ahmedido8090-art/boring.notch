@@ -229,7 +229,6 @@ struct NotificationDropHost: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(2)
-                            .privacyShielded()
                     } else if let app = n.appName, n.title != nil {
                         Text(app)
                             .font(.system(size: 12))

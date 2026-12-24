@@ -234,7 +234,7 @@ struct SearchPanelView: View {
         VStack(spacing: 6) {
             searchField
             ZStack {
-                results.privacyShielded()
+                results
                 if let qr = model.qrImage { QRResultCard(image: qr, onCopied: { model.flash = String(localized: "Copied") }, onClose: { model.qrImage = nil }) }
             }
         }

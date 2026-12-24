@@ -224,12 +224,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EyeBreakManager.shared.refresh()
         WatchBridge.shared.refresh()
         ProximityGuard.shared.start()
+        ProximityDimController.shared.refresh()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            // The brightness is also remembered on disk, so a quit that is too quick to finish still gets put right at next launch.
+            Task { @MainActor in await ProximityDimController.shared.restoreNow() }
+        }
         // Re-evaluate night mode and proximity when settings change (debounced, and cheap when nothing relevant moved).
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
             .sink { _ in
                 Task { @MainActor in
                     ProximityGuard.shared.refresh()
+                    ProximityDimController.shared.refresh()
                     EyeBreakManager.shared.refresh()
                     WatchBridge.shared.refresh()
                     NightModeClock.shared.refresh()

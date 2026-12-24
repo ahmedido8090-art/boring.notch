@@ -26,7 +26,6 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerTempoPulse) var tempoPulse
     @Default(.notchVisualizerDropBurst) var dropBurst
     @Default(.notchVisualizerAutoStyle) var autoStyle
-    @Default(.notchVisualizerAutoExtended) var autoExtended
     @Default(.notchVisualizerArtBars) var artBars
     @Default(.notchVisualizerCoverGlow) var coverGlow
     @Default(.notchVisualizerPerAppStyle) var perAppStyle
@@ -71,7 +70,6 @@ struct NotchBarsVisualizer: View {
                 ZStack(alignment: .top) {
                     Canvas { context, size in
                         let count = max(1, Int((size.width + spacing) / (barWidth + spacing)))
-                        engine.autoIncludesExtended = autoExtended
                         engine.autoSeed = (musicManager.songTitle + musicManager.artistName).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
                         let frame = engine.step(
                             now: now,
@@ -168,7 +166,7 @@ struct NotchBarsVisualizer: View {
 
         var shape = Path()
         switch style {
-        case .pulseRings, .oscilloscope, .aurora, .heartbeat:
+        case .oscilloscope:
             break
         case .mirror:
             let mid = size.height / 2

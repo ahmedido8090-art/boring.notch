@@ -73,15 +73,11 @@ struct VisualizerSettingsView: View {
                         }
                     }
                     .disabled(autoStyle)
-                    Defaults.Toggle(key: .notchVisualizerAutoExtended) {
-                        SettingLabel("Auto style uses the new looks too", info: "With auto style on, music can also get rings, aurora, sparks, radial, mirror, LED, oscilloscope or heartbeat styles, chosen to suit the track. Off keeps auto to bars, dots, wave and liquid.")
-                    }
-                    .disabled(!autoStyle)
                     Defaults.Toggle(key: .notchVisualizerPerAppStyle) {
                         SettingLabel("Remember a style per music app", info: "Pick a style while an app is playing and it's used whenever that app plays, for example liquid for Apple Music and bars for Spotify.")
                     }
                     Defaults.Toggle(key: .notchVisualizerAutoStyle) {
-                        SettingLabel("Pick the style from the music", info: "Bars for bass-heavy tracks, wave for airy ones, liquid for mellow, dots for busy. Listens for a few seconds first and never flips back and forth.")
+                        SettingLabel("Pick the style from the music", info: "Listens to the track for a few seconds, then picks from all the styles: bars, LED stack, sparks or radial for punchy music, wave, oscilloscope or mirror for airy, liquid for mellow, dots for busy. It never flips back and forth, and a song keeps its look.")
                     }
                     Defaults.Toggle(key: .notchVisualizerMirrored) {
                         Text("Mirror (bass in the middle)")

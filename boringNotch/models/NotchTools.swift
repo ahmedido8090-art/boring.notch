@@ -49,7 +49,7 @@ enum NotchToolCatalog {
               feature: .lowPowerToggle, action: .lowPowerMode),
         .init(id: "night", title: String(localized: "Night dimming"), symbol: "moon.stars", hint: String(localized: "Softer glow in the evening"),
               feature: .nightMode, action: .toggle),
-        .init(id: "privacy", title: String(localized: "Privacy blur"), symbol: "eye.slash", hint: String(localized: "When your AirPods walk away"),
+        .init(id: "privacy", title: String(localized: "Walk-away dimming"), symbol: "sun.min", hint: String(localized: "Dims as you leave, brightens as you return"),
               feature: .proximity, action: .settings(.extras)),
         .init(id: "haptics", title: String(localized: "Haptics"), symbol: "hand.tap", hint: String(localized: "Taps on the trackpad"),
               feature: .hapticFeedback, action: .toggle),

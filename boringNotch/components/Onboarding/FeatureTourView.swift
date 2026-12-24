@@ -115,11 +115,11 @@ struct FeatureTourView: View {
                      tryTitle: nil, tryAction: nil, since: 4),
             TourPage(id: "feel4", symbol: "hand.tap.fill", tint: .teal,
                      title: "It feels like something",
-                     text: "Soft haptics and quiet sounds when the notch opens, a file lands or something is copied, and springy, fluid motion. Eight more visualizer styles, and the cover now cross-fades between tracks. Every feature has a switch under Features, with a short recommended set on by default.",
+                     text: "Soft haptics and quiet sounds when the notch opens, a file lands or something is copied, and springy, fluid motion. Five more visualizer styles, and the cover now cross-fades between tracks. Every feature has a switch under Features, with a short recommended set on by default.",
                      tryTitle: nil, tryAction: nil, since: 4),
             TourPage(id: "extras4", symbol: "sparkles.rectangle.stack.fill", tint: .mint,
                      title: "Little extras, all optional",
-                     text: "Eye-break reminders, QR codes, a message to your own iPhone, night dimming, hiding private content when your AirPods walk away, and a Watch remote for what's playing. Diagnostics shows which permissions are missing and takes you to fix them.",
+                     text: "Eye-break reminders, QR codes, a message to your own iPhone, night dimming, a screen that dims as you walk away and brightens as you return, and a Watch remote for what's playing. Diagnostics shows which permissions are missing and takes you to fix them.",
                      tryTitle: "Try an eye break", tryAction: { EyeBreakManager.shared.preview() }, since: 4),
         ]
     }

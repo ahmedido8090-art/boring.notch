@@ -127,10 +127,9 @@ final class VisualizerEngine {
     private var colorPhaseTarget: Double = 0
     private var breath: Float = 0
     var artwork = ArtworkTransition()
-    /// State for the extra styles (rings, sparks, heartbeat trace).
+    /// State for the extra styles (the sparks).
     let extras = VisualizerExtras()
     /// Lets auto style pick from the newer styles too, varied per track by `autoSeed`.
-    var autoIncludesExtended = true
     var autoSeed = 0
     private var tempo = TempoTracker()
     private var drops = DropDetector()
@@ -219,7 +218,7 @@ final class VisualizerEngine {
                     mood.update(bandsDB: db)
                     moodSamples += 1
                     // Wait ~5 s of music before judging it.
-                    if moodSamples > 300 { _ = styleSelector.update(recommended: mood.suggestedStyle(seed: autoSeed, includeExtended: autoIncludesExtended), now: now) }
+                    if moodSamples > 300 { _ = styleSelector.update(recommended: mood.suggestedStyle(seed: autoSeed), now: now) }
                 }
             }
         } else {

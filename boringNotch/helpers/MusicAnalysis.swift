@@ -167,17 +167,17 @@ struct MoodAnalyzer {
 
     /// The styles that suit each kind of music. The first is the classic pick; `seed` (e.g. a track's
     /// hash) chooses among the rest so different songs get different looks, but one song always the same.
-    static func styles(for character: Character, includeExtended: Bool) -> [NotchVisualizerStyle] {
+    static func styles(for character: Character) -> [NotchVisualizerStyle] {
         switch character {
-        case .driving: includeExtended ? [.bars, .ledStack, .pulseRings, .heartbeat] : [.bars]
-        case .airy: includeExtended ? [.wave, .aurora, .oscilloscope] : [.wave]
-        case .mellow: includeExtended ? [.liquid, .aurora, .mirror] : [.liquid]
-        case .busy: includeExtended ? [.dots, .particles, .radial] : [.dots]
+        case .driving: [.bars, .ledStack, .particles, .radial]
+        case .airy: [.wave, .oscilloscope, .mirror]
+        case .mellow: [.liquid, .mirror, .oscilloscope]
+        case .busy: [.dots, .particles, .radial, .ledStack]
         }
     }
 
-    func suggestedStyle(seed: Int, includeExtended: Bool) -> NotchVisualizerStyle {
-        let pool = Self.styles(for: character, includeExtended: includeExtended)
+    func suggestedStyle(seed: Int) -> NotchVisualizerStyle {
+        let pool = Self.styles(for: character)
         return pool[abs(seed % pool.count)]
     }
 

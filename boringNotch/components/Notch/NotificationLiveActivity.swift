@@ -109,7 +109,6 @@ struct NotificationExpandedView: View {
                                 .foregroundStyle(.secondary.opacity(0.9))
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .privacyShielded()
                         }
                     }
                     .frame(maxWidth: 300, alignment: .leading)

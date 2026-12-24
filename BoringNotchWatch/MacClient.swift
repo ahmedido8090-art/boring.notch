@@ -19,6 +19,8 @@ final class MacClient: ObservableObject {
 
     @Published private(set) var phase: Phase = .needsSetup(nil)
     @Published private(set) var nowPlaying = WatchProtocol.NowPlaying.idle
+    /// When `nowPlaying` last arrived, so the progress can keep ticking between updates.
+    @Published private(set) var nowPlayingAt = Date()
     @Published private(set) var tasks: [WatchProtocol.WatchTask] = []
     @Published private(set) var status = WatchProtocol.MacStatus.unknown
     @Published private(set) var clips: [WatchProtocol.WatchClip] = []
@@ -163,7 +165,10 @@ final class MacClient: ObservableObject {
         }
         switch status {
         case 200:
-            if let state = try? JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: data) { nowPlaying = state }
+            if let state = try? JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: data) {
+                nowPlaying = state
+                nowPlayingAt = Date()
+            }
             phase = .connected
         case 401: stopWith(String(localized: "Wrong code"))
         case 429: stopWith(String(localized: "Too many tries. Wait a few minutes."))

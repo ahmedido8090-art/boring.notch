@@ -88,7 +88,7 @@ enum Diagnostics {
                            status: status(granted: camera == .authorized, needed: Defaults[.showMirror]), fix: pane("Privacy_Camera")))
 
         let bluetooth = Defaults[.proximityDeviceAddress].isEmpty || FeatureFlag.proximity.isEnabled == false
-        items.append(.init(id: "proximity", title: String(localized: "Proximity device"), usedBy: String(localized: "Hiding private content when you walk away"),
+        items.append(.init(id: "proximity", title: String(localized: "Proximity device"), usedBy: String(localized: "Dimming the screen when you walk away"),
                            status: bluetooth ? .ok : (ProximityGuard.shared.deviceConnected ? .ok : .needsAction),
                            detail: bluetooth ? String(localized: "Not in use.") : (ProximityGuard.shared.deviceConnected ? nil : String(localized: "The chosen device isn't connected.")),
                            fix: pane("Privacy_Bluetooth")))

@@ -54,7 +54,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         case .openOnDrag: String(localized: "Open when dragging a file")
         case .lowPowerToggle: String(localized: "Low Power Mode toggle")
         case .nightMode: String(localized: "Night mode")
-        case .proximity: String(localized: "Proximity privacy")
+        case .proximity: String(localized: "Proximity brightness")
         case .eyeBreaks: String(localized: "Eye-break reminders")
         case .qrTools: String(localized: "QR scanner and generator")
         case .messageToSelf: String(localized: "Message to yourself")
@@ -78,7 +78,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         case .openOnDrag: String(localized: "The notch opens by itself when you drag a file toward it.")
         case .lowPowerToggle: String(localized: "Turn Low Power Mode on or off from the battery menu (asks for your password).")
         case .nightMode: String(localized: "Dim the glow and visualizer in the evening or in Dark Mode.")
-        case .proximity: String(localized: "Hide private content when a Bluetooth device you carry, like AirPods, walks away.")
+        case .proximity: String(localized: "Dim the screen as you walk away and bring it back as you return, using AirPods or another Bluetooth device you carry.")
         case .eyeBreaks: String(localized: "A gentle 20-20-20 reminder to rest your eyes.")
         case .qrTools: String(localized: "Read a QR code from a copied image, or turn the clipboard into one.")
         case .messageToSelf: String(localized: "Send text or a link to your own iPhone.")
@@ -102,7 +102,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         case .openOnDrag: "arrow.down.to.line"
         case .lowPowerToggle: "bolt.badge.clock"
         case .nightMode: "moon"
-        case .proximity: "iphone.radiowaves.left.and.right"
+        case .proximity: "sun.min"
         case .eyeBreaks: "eye.trianglebadge.exclamationmark"
         case .qrTools: "qrcode"
         case .messageToSelf: "paperplane"

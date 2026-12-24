@@ -3,7 +3,7 @@
 //  boringNotch
 //
 //  The extra visualizer styles and the little bit of state some of them keep
-//  (rings in flight, particles, the scrolling heartbeat trace). The geometry and
+//  (the sparks the particles style throws). The geometry and
 //  the trace maths are pure, so they are tested; the drawing is at the bottom.
 //
 //  The strip under the notch is only ~20 pt tall and as wide as the notch, so
@@ -11,11 +11,8 @@
 //    radial       spokes fanning out from the notch's centre
 //    mirror       bars growing up and down from a centre line
 //    ledStack     segmented LED columns with a held peak segment
-//    pulseRings   rings that spread from the notch on every beat
 //    oscilloscope a glowing trace built from the spectrum
 //    particles    bars that throw sparks on loud hits
-//    aurora       soft ribbons that swell with the music
-//    heartbeat    an ECG line that spikes on the kick
 //
 
 import SwiftUI
@@ -81,27 +78,6 @@ enum Oscilloscope {
     }
 }
 
-enum ECGTrace {
-    /// One heartbeat: small P wave, the sharp R spike with its dips, then a T wave.
-    static let beat: [Float] = [0.06, 0.14, 0.06, 0, -0.14, 0.95, -0.5, 0.1, 0.0, 0.1, 0.2, 0.12, 0.04, 0]
-    /// Samples per second the trace scrolls at.
-    static let sampleRate = 80.0
-
-    /// Scrolls the trace by `count` samples, feeding a heartbeat in when one is pending. Pure.
-    static func advance(samples: [Float], capacity: Int, count: Int, pending: [Float], beatHit: Bool, phase: Double) -> (samples: [Float], pending: [Float]) {
-        var out = samples
-        var queue = pending
-        if beatHit && queue.isEmpty { queue = beat }
-        for i in 0..<max(0, count) {
-            let baseline = Float(0.025 * sin(phase * 7 + Double(i)))
-            out.append(queue.isEmpty ? baseline : queue.removeFirst())
-        }
-        if out.count > capacity { out.removeFirst(out.count - capacity) }
-        if out.count < capacity { out.insert(contentsOf: [Float](repeating: 0, count: capacity - out.count), at: 0) }
-        return (out, queue)
-    }
-}
-
 struct SparkParticle: Equatable {
     var x: Double
     var y: Double
@@ -150,13 +126,8 @@ enum SparkField {
 // MARK: - State kept per visualizer
 
 final class VisualizerExtras {
-    var rings: [Double] = []
     var particles: [SparkParticle] = []
-    var trace: [Float] = []
-    private var pendingBeat: [Float] = []
-    private var wasBeat = false
     private var lastTime: Double?
-    private var traceClock = 0.0
     private var random = SplitMix64(seed: 0xB071C)
 
     /// Advances whatever the style needs. Cheap for styles that need nothing.
@@ -164,33 +135,16 @@ final class VisualizerExtras {
                 tipY: (Float) -> Double, x: (Int) -> Double) {
         let dt = min(0.1, max(0.001, now - (lastTime ?? now - 1.0 / 60.0)))
         lastTime = now
-        let beatEdge = frame.beat > 0.8 && !wasBeat
-        if frame.beat < 0.5 { wasBeat = false } else if beatEdge { wasBeat = true }
-
         switch style {
-        case .pulseRings:
-            if beatEdge || frame.drop > 0.95 { rings.append(now) }
-            rings.removeAll { now - $0 > Self.ringLife }
-            if rings.count > 6 { rings.removeFirst(rings.count - 6) }
         case .particles:
             particles = SparkField.step(particles, now: now, dt: dt, height: Double(size.height))
             particles += SparkField.spawn(levels: frame.levels, tipY: tipY, x: x, beat: frame.beat, now: now, dt: dt,
                                           existing: particles.count, random: &random)
-        case .heartbeat:
-            traceClock += dt * ECGTrace.sampleRate
-            let whole = Int(traceClock)
-            traceClock -= Double(whole)
-            let capacity = max(8, Int(size.width / 1.6))
-            let result = ECGTrace.advance(samples: trace, capacity: capacity, count: min(whole, 12), pending: pendingBeat,
-                                          beatHit: beatEdge, phase: now)
-            trace = result.samples
-            pendingBeat = result.pending
         default:
             break
         }
     }
 
-    static let ringLife = 1.15
 }
 
 // MARK: - Style properties
@@ -199,7 +153,7 @@ extension NotchVisualizerStyle {
     /// Styles that draw themselves instead of filling a bar-shaped path.
     var drawsItself: Bool {
         switch self {
-        case .pulseRings, .oscilloscope, .aurora, .heartbeat: true
+        case .oscilloscope: true
         default: false
         }
     }
@@ -218,7 +172,7 @@ extension NotchVisualizerStyle {
 enum ExtendedStyleRenderer {
     /// Styles that are not built from per-bar visibility, so they can't skip the lyric gap on their own.
     static func needsGapCutout(_ style: NotchVisualizerStyle) -> Bool {
-        [.radial, .pulseRings, .oscilloscope, .aurora, .heartbeat, .particles].contains(style)
+        [.radial, .oscilloscope, .particles].contains(style)
     }
 
     /// Everything drawn after this call disappears inside the lyric gap, fading out over a short ramp at its edges.
@@ -246,58 +200,10 @@ enum ExtendedStyleRenderer {
         shading: GraphicsContext.Shading, glow: Color, gap: CGFloat = 0, in context: inout GraphicsContext, size: CGSize
     ) {
         switch style {
-        case .pulseRings: rings(frame, extras, now, shading, glow, gap, &context, size)
         case .oscilloscope: scope(frame, now, shading, glow, gap, &context, size)
-        case .aurora: aurora(frame, now, shading, &context, size)
-        case .heartbeat: heartbeat(extras, frame, shading, glow, &context, size)
         default: break
         }
     }
-
-    private static func rings(_ frame: VisualizerFrame, _ extras: VisualizerExtras, _ now: Double, _ shading: GraphicsContext.Shading,
-                              _ glow: Color, _ gap: CGFloat, _ context: inout GraphicsContext, _ size: CGSize) {
-        // With lyrics showing, the rings start at the two edges of the gap and spread outward, away from the words.
-        let sources: [CGFloat] = gap > 1 ? [size.width / 2 - gap / 2, size.width / 2 + gap / 2] : [size.width / 2]
-        let reach = gap > 1 ? max(10, (size.width - gap) / 2) : size.width * 0.5
-        for cx in sources {
-            // A faint resting arc so the style reads before the first beat.
-            var rest = Path()
-            let restX = gap > 1 ? 9 : size.width * 0.09, restY = size.height * 0.34
-            for s in 0...24 {
-                let theta = Double.pi * Double(s) / 24
-                let point = CGPoint(x: cx + cos(theta) * restX, y: sin(theta) * restY)
-                if s == 0 { rest.move(to: point) } else { rest.addLine(to: point) }
-            }
-            context.drawLayer { layer in
-                layer.addFilter(.blur(radius: 2))
-                layer.opacity = 0.5 + 0.5 * Double(frame.beat)
-                layer.stroke(rest, with: .color(glow), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
-            }
-            context.stroke(rest, with: shading, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-            for born in extras.rings {
-                let progress = min(1, (now - born) / ExtendedStyleRenderer.ringLifeSeconds)
-                let eased = 1 - pow(1 - progress, 2.2)
-                let rx = reach * eased
-                let ry = size.height * 1.25 * eased
-                var arc = Path()
-                let steps = 48
-                for s in 0...steps {
-                    let theta = Double.pi * Double(s) / Double(steps)
-                    let point = CGPoint(x: cx + cos(theta) * rx, y: sin(theta) * ry)
-                    if s == 0 { arc.move(to: point) } else { arc.addLine(to: point) }
-                }
-                var ring = context
-                ring.opacity = pow(1 - progress, 1.6) * (0.55 + 0.45 * Double(max(frame.beat, frame.drop)))
-                ring.drawLayer { layer in
-                    layer.addFilter(.blur(radius: 2))
-                    layer.stroke(arc, with: .color(glow), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                }
-                ring.stroke(arc, with: shading, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-            }
-        }
-    }
-
-    fileprivate static let ringLifeSeconds = VisualizerExtras.ringLife
 
     private static func scope(_ frame: VisualizerFrame, _ now: Double, _ shading: GraphicsContext.Shading, _ glow: Color,
                               _ gap: CGFloat, _ context: inout GraphicsContext, _ size: CGSize) {
@@ -320,67 +226,6 @@ enum ExtendedStyleRenderer {
             layer.stroke(path, with: .color(glow), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
         }
         context.stroke(path, with: shading, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-    }
-
-    private static func aurora(_ frame: VisualizerFrame, _ now: Double, _ shading: GraphicsContext.Shading,
-                               _ context: inout GraphicsContext, _ size: CGSize) {
-        guard !frame.levels.isEmpty else { return }
-        let steps = max(24, Int(size.width / 3))
-        for layer in 0..<3 {
-            var ribbon = Path()
-            ribbon.move(to: CGPoint(x: 0, y: 0))
-            for s in 0...steps {
-                let u = Double(s) / Double(steps)
-                let band = Int(u * Double(frame.levels.count - 1))
-                let level = Double(frame.levels[min(band, frame.levels.count - 1)])
-                let sway = sin(u * (5 + 3 * Double(layer)) + now * (0.5 + 0.23 * Double(layer)) + Double(layer) * 2.1) * (2.4 + Double(layer))
-                let depth = size.height * (0.18 + 0.5 * level * (1 - 0.22 * Double(layer))) + sway
-                ribbon.addLine(to: CGPoint(x: size.width * u, y: max(1, min(size.height, depth))))
-            }
-            ribbon.addLine(to: CGPoint(x: size.width, y: 0))
-            ribbon.closeSubpath()
-            var ctx = context
-            ctx.blendMode = .plusLighter
-            ctx.opacity = (0.42 - 0.08 * Double(layer)) * (0.7 + 0.3 * Double(frame.gain))
-            // Brightest at the notch edge, dissolving toward the bottom of the strip.
-            ctx.clipToLayer { mask in
-                mask.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [.black, .black.opacity(0.35), .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            }
-            ctx.addFilter(.blur(radius: 2 + Double(layer)))
-            ctx.fill(ribbon, with: shading)
-        }
-    }
-
-    private static func heartbeat(_ extras: VisualizerExtras, _ frame: VisualizerFrame, _ shading: GraphicsContext.Shading,
-                                  _ glow: Color, _ context: inout GraphicsContext, _ size: CGSize) {
-        let samples = extras.trace
-        guard samples.count > 1 else { return }
-        let mid = size.height / 2
-        let amplitude = size.height / 2 - 1.5
-        let step = size.width / CGFloat(samples.count - 1)
-        var path = Path()
-        for (i, value) in samples.enumerated() {
-            let point = CGPoint(x: CGFloat(i) * step, y: mid - CGFloat(value) * amplitude)
-            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        // The line fades out toward the old end, like a monitor's sweep.
-        var line = context
-        line.clipToLayer { mask in
-            mask.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                Gradient(colors: [.clear, .black]), startPoint: .zero, endPoint: CGPoint(x: size.width * 0.7, y: 0)))
-        }
-        line.drawLayer { layer in
-            layer.addFilter(.blur(radius: 2.5))
-            layer.stroke(path, with: .color(glow), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-        }
-        line.stroke(path, with: shading, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
-        // The head of the trace.
-        if let last = samples.last {
-            let head = CGPoint(x: size.width - 1, y: mid - CGFloat(last) * amplitude)
-            let radius = 1.6 + 1.6 * CGFloat(frame.beat)
-            context.fill(Path(ellipseIn: CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2)), with: .color(.white))
-        }
     }
 
     /// Sparks drawn over the bars for the particles style.

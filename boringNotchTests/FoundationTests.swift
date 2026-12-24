@@ -256,23 +256,6 @@ final class VisualizerStyleTests: XCTestCase {
         XCTAssertGreaterThan(loud, quiet)
     }
 
-    func testHeartbeatScrollsKeepsItsLengthAndSpikesOnABeat() {
-        var samples: [Float] = []
-        var pending: [Float] = []
-        (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 3, pending: pending, beatHit: false, phase: 0)
-        XCTAssertEqual(samples.count, 30)
-        XCTAssertLessThan(samples.map(abs).max() ?? 1, 0.05, "a quiet trace is nearly flat")
-        (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 1, pending: pending, beatHit: true, phase: 0)
-        for _ in 0..<ECGTrace.beat.count {
-            (samples, pending) = ECGTrace.advance(samples: samples, capacity: 30, count: 1, pending: pending, beatHit: false, phase: 0)
-        }
-        XCTAssertTrue(pending.isEmpty)
-        XCTAssertEqual(samples.count, 30)
-        // A second beat while one is still playing doesn't stack or restart it.
-        let (_, stillPlaying) = ECGTrace.advance(samples: [], capacity: 30, count: 2, pending: ECGTrace.beat, beatHit: true, phase: 0)
-        XCTAssertEqual(stillPlaying.count, ECGTrace.beat.count - 2)
-    }
-
     func testSparksAgeOutAndAreCapped() {
         var rng = SplitMix64(seed: 7)
         let levels = [Float](repeating: 1, count: 40)
@@ -291,22 +274,22 @@ final class VisualizerStyleTests: XCTestCase {
     }
 
     func testEveryStyleIsNamedAndOnlyFourAreClassic() {
-        XCTAssertEqual(NotchVisualizerStyle.allCases.count, 12)
+        XCTAssertEqual(NotchVisualizerStyle.allCases.count, 9)
         XCTAssertEqual(NotchVisualizerStyle.allCases.filter { !$0.isExtended }.count, 4)
         for style in NotchVisualizerStyle.allCases { XCTAssertFalse(style.localizedName.isEmpty) }
-        XCTAssertEqual(Set(NotchVisualizerStyle.allCases.filter(\.drawsItself)), [.pulseRings, .oscilloscope, .aurora, .heartbeat])
+        XCTAssertEqual(Set(NotchVisualizerStyle.allCases.filter(\.drawsItself)), [.oscilloscope])
+        for removed in ["pulseRings", "aurora", "heartbeat"] { XCTAssertNil(NotchVisualizerStyle(rawValue: removed), "\(removed) is gone") }
     }
 
-    func testAutoStyleKeepsTheClassicPickAndVariesBySong() {
+    func testAutoStyleCanPickEveryStyleAndEveryMoodHasChoices() {
+        var reachable = Set<NotchVisualizerStyle>()
         for character in [MoodAnalyzer.Character.driving, .airy, .mellow, .busy] {
-            let classic = MoodAnalyzer.styles(for: character, includeExtended: false)
-            XCTAssertEqual(classic.count, 1)
-            let rich = MoodAnalyzer.styles(for: character, includeExtended: true)
-            XCTAssertEqual(rich.first, classic.first, "the classic style stays first in each pool")
-            XCTAssertGreaterThan(rich.count, 1)
+            let pool = MoodAnalyzer.styles(for: character)
+            XCTAssertGreaterThan(pool.count, 1, "\(character) has more than one look")
+            XCTAssertEqual(Set(pool).count, pool.count, "no repeats in a pool")
+            reachable.formUnion(pool)
         }
-        let pool = MoodAnalyzer.styles(for: .driving, includeExtended: true)
-        XCTAssertEqual(Set((0..<pool.count).map { pool[$0 % pool.count] }), Set(pool))
+        XCTAssertEqual(reachable, Set(NotchVisualizerStyle.allCases), "a style no mood can reach would never appear in auto")
     }
 }
 
@@ -725,5 +708,79 @@ final class WatchControlsTests: XCTestCase {
         XCTAssertNil(state.color)
         let full = WatchProtocol.NowPlaying(title: "T", artist: "A", isPlaying: true, elapsed: 1, duration: 2, lyric: "la la", color: [0.1, 0.2, 0.3])
         XCTAssertEqual(try JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: JSONEncoder().encode(full)), full)
+    }
+}
+
+// MARK: Proximity brightness
+
+final class ProximityBrightnessTests: XCTestCase {
+    private func factor(_ rssi: Double?, connected: Bool = true, away: TimeInterval = 0, awayAfter: TimeInterval = 20) -> Double {
+        ProximityDimming.factor(smoothedRSSI: rssi, connected: connected, disconnectedFor: away, awayAfter: awayAfter, weak: -85, strong: -65, floor: 0.25)
+    }
+
+    func testSignalMapsToBrightnessInAStraightRamp() {
+        XCTAssertEqual(factor(-50), 1, "closer than 'close' is full")
+        XCTAssertEqual(factor(-65), 1)
+        XCTAssertEqual(factor(-85), 0.25, accuracy: 0.0001, "at the weak end it is as dim as it gets")
+        XCTAssertEqual(factor(-100), 0.25, accuracy: 0.0001, "and no dimmer than that")
+        XCTAssertEqual(factor(-75), 0.625, accuracy: 0.0001, "halfway is halfway")
+        XCTAssertEqual(factor(nil), 1, "no reading while connected never dims")
+    }
+
+    func testDisconnectingDimsOnlyAfterTheDelay() {
+        XCTAssertEqual(factor(nil, connected: false, away: 5), 1, "a reconnect blip is ignored")
+        XCTAssertEqual(factor(nil, connected: false, away: 25), 0.25, accuracy: 0.0001)
+    }
+
+    func testSmoothingStopsOneBadReadingFromJumping() {
+        var value = ProximityDimming.smooth(previous: nil, reading: -60)
+        XCTAssertEqual(value, -60)
+        value = ProximityDimming.smooth(previous: value, reading: -95)
+        XCTAssertEqual(try XCTUnwrap(value), -70.5, accuracy: 0.001, "moves only part of the way")
+        XCTAssertEqual(ProximityDimming.smooth(previous: -70, reading: nil), -70, "no reading keeps the last value")
+    }
+
+    func testDimmingIsGradualAndRemembersTheOriginalBrightness() {
+        var plan = ProximityBrightness()
+        var level = 0.8
+        for _ in 0..<100 {
+            guard let next = plan.next(current: level, factor: 0.25) else { break }
+            XCTAssertEqual(level - next, 0.02, accuracy: 0.0001, "one small step at a time")
+            level = next
+        }
+        XCTAssertEqual(level, 0.2, accuracy: 0.001, "settles at baseline × factor")
+        XCTAssertEqual(plan.baseline, 0.8)
+        XCTAssertNil(plan.next(current: level, factor: 0.25), "nothing more to do once there")
+    }
+
+    func testComingBackRestoresExactlyWhatItWas() {
+        var plan = ProximityBrightness()
+        var level = 0.8
+        while let n = plan.next(current: level, factor: 0.25) { level = n }
+        while let n = plan.next(current: level, factor: 1) { level = n }
+        XCTAssertEqual(level, 0.8, accuracy: 0.0001)
+        XCTAssertNil(plan.baseline, "back to normal means nothing is being managed")
+    }
+
+    func testAManualChangeWhileDimmedBecomesTheNewNormal() {
+        var plan = ProximityBrightness()
+        var level = 0.8
+        for _ in 0..<10 { if let n = plan.next(current: level, factor: 0.25) { level = n } }
+        XCTAssertNotNil(plan.baseline)
+        // The user drags the slider to 90% while it is dimmed. Coming back must not snap to the old 80%.
+        level = 0.9
+        XCTAssertNil(plan.next(current: level, factor: 1), "it lets go instead of restoring the old value")
+        XCTAssertNil(plan.baseline)
+    }
+
+    func testRestoreGivesBackTheBaselineOnce() {
+        var plan = ProximityBrightness(baseline: 0.7)
+        XCTAssertEqual(plan.restore(), 0.7)
+        XCTAssertNil(plan.restore())
+    }
+
+    func testAScreenThatIsAlreadyNearlyBlackIsLeftAlone() {
+        var plan = ProximityBrightness()
+        XCTAssertNil(plan.next(current: 0.03, factor: 0.25))
     }
 }

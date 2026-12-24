@@ -513,8 +513,6 @@ extension Defaults.Keys {
     static let notchVisualizerBreathing = Key<Bool>("notchVisualizerBreathing", default: true)
     static let notchVisualizerLyricStyle = Key<NotchLyricStyle>("notchVisualizerLyricStyle", default: .karaoke)
     /// Beats keep going between detected hits once the tempo is known.
-    /// Auto style may pick the newer styles (rings, aurora, sparks...) as well as the original four.
-    static let notchVisualizerAutoExtended = Key<Bool>("notchVisualizerAutoExtended", default: true)
     static let notchVisualizerTempoPulse = Key<Bool>("notchVisualizerTempoPulse", default: true)
     /// A bigger burst when a breakdown explodes back into the track.
     static let notchVisualizerDropBurst = Key<Bool>("notchVisualizerDropBurst", default: true)

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import WatchKit
 
 struct ContentView: View {
     @EnvironmentObject private var client: MacClient
@@ -60,47 +61,188 @@ struct NowPlayingView: View {
     var body: some View {
         let state = client.nowPlaying
         let tint = coverColor(state.color) ?? .pink
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             if state.title.isEmpty {
                 Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.secondary)
                 Text("Nothing playing").font(.footnote)
             } else {
-                Text(state.title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-                Text(state.artist).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                if let lyric = state.lyric {
-                    Text(lyric)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(tint)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .id(lyric)
-                        .transition(.opacity)
+                HStack(spacing: 6) {
+                    EqualizerBars(playing: state.isPlaying, tint: tint)
+                    Text(state.artist).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }
+                Text(state.title)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                    .id(state.title)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
+                LyricLine(text: state.lyric, tint: tint)
                 if state.duration > 0 {
-                    ProgressView(value: min(state.elapsed, state.duration), total: state.duration).tint(tint)
+                    ProgressTicker(state: state, since: client.nowPlayingAt, tint: tint)
                 }
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 16) {
                 control("backward.fill", .previous, tint: tint)
-                control(state.isPlaying ? "pause.fill" : "play.fill", .togglePlay, tint: tint, large: true)
+                PlayButton(playing: state.isPlaying, tint: tint) { tap(.togglePlay) }
                 control("forward.fill", .next, tint: tint)
             }
+            .padding(.top, 2)
         }
         .padding(.horizontal, 4)
-        .animation(.easeInOut(duration: 0.3), value: state.lyric)
-        // The page takes the cover's colour: a wash from the top fading to black.
-        .containerBackground(for: .tabView) {
-            LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.18), .black], startPoint: .top, endPoint: .bottom)
+        .animation(.spring(duration: 0.45, bounce: 0.25), value: state.title)
+        // The page takes the cover's colour: a wash from the top fading to black, with a slow glow drifting through it.
+        .containerBackground(for: .tabView) { LivelyBackground(tint: tint, playing: state.isPlaying) }
+    }
+
+    private func tap(_ command: WatchProtocol.Command) {
+        WKInterfaceDevice.current().play(.click)
+        client.send(command)
+    }
+
+    private func control(_ symbol: String, _ command: WatchProtocol.Command, tint: Color) -> some View {
+        Button { tap(command) } label: {
+            Image(systemName: symbol).font(.body).foregroundStyle(.white)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(command.rawValue)
+    }
+}
+
+/// Shrinks a little under the finger, then springs back.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.8 : 1)
+            .animation(.spring(duration: 0.25, bounce: 0.5), value: configuration.isPressed)
+    }
+}
+
+/// Play/pause that breathes while the music plays.
+struct PlayButton: View {
+    let playing: Bool
+    let tint: Color
+    let action: () -> Void
+    @State private var breathe = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: playing ? "pause.fill" : "play.fill")
+                .font(.title2)
+                .foregroundStyle(tint)
+                .contentTransition(.symbolEffect(.replace))
+                .padding(10)
+                .background(Circle().fill(tint.opacity(0.22)))
+                .overlay(Circle().stroke(tint.opacity(playing ? 0.55 : 0.2), lineWidth: 1.5))
+                .scaleEffect(playing && breathe ? 1.07 : 1)
+        }
+        .buttonStyle(PressScaleStyle())
+        .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: breathe)
+        .onAppear { breathe = true }
+    }
+}
+
+/// Five little bars that dance while playing and settle flat when paused. (There is no audio on the watch, so
+/// they move to a pattern; they show that it is playing, not the actual spectrum.)
+struct EqualizerBars: View {
+    let playing: Bool
+    let tint: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !playing)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(0..<5, id: \.self) { i in
+                    let phase = Double(i) * 1.3
+                    let height = playing ? 4 + 8 * abs(sin(t * (2.2 + Double(i) * 0.55) + phase)) : 3
+                    Capsule().fill(tint).frame(width: 2.5, height: height)
+                }
+            }
+            .frame(height: 12, alignment: .bottom)
+        }
+        .animation(.easeOut(duration: 0.3), value: playing)
+    }
+}
+
+/// The current lyric, sliding up as each new line arrives.
+struct LyricLine: View {
+    let text: String?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            if let text {
+                Text(text)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tint)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .id(text)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .top).combined(with: .opacity)))
+            }
+        }
+        .frame(minHeight: text == nil ? 0 : 30)
+        .animation(.spring(duration: 0.4, bounce: 0.15), value: text)
+    }
+}
+
+/// Progress that keeps moving between the Mac's updates, with the times at each end.
+struct ProgressTicker: View {
+    let state: WatchProtocol.NowPlaying
+    let since: Date
+    let tint: Color
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let drift = state.isPlaying ? timeline.date.timeIntervalSince(since) : 0
+            let elapsed = min(state.duration, max(0, state.elapsed + drift))
+            VStack(spacing: 1) {
+                ProgressView(value: elapsed, total: state.duration).tint(tint)
+                HStack {
+                    Text(Self.clock(elapsed))
+                    Spacer()
+                    Text("-" + Self.clock(state.duration - elapsed))
+                }
+                .font(.system(size: 9, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+            }
         }
     }
 
-    private func control(_ symbol: String, _ command: WatchProtocol.Command, tint: Color, large: Bool = false) -> some View {
-        Button { client.send(command) } label: {
-            Image(systemName: symbol).font(large ? .title2 : .body).foregroundStyle(large ? tint : .white)
+    static func clock(_ seconds: Double) -> String {
+        let whole = max(0, Int(seconds.rounded()))
+        return "\(whole / 60):" + String(format: "%02d", whole % 60)
+    }
+}
+
+/// The cover colour as a wash, with two soft blobs of it slowly drifting. They stop when the music does.
+struct LivelyBackground: View {
+    let tint: Color
+    let playing: Bool
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [tint.opacity(0.5), tint.opacity(0.14), .black], startPoint: .top, endPoint: .bottom)
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !playing)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                GeometryReader { proxy in
+                    ZStack {
+                        blob(size: proxy.size.width * 0.9, x: sin(t * 0.35) * 0.3, y: -0.35 + cos(t * 0.27) * 0.12, proxy: proxy)
+                        blob(size: proxy.size.width * 0.7, x: cos(t * 0.3 + 1) * 0.35, y: 0.1 + sin(t * 0.22) * 0.15, proxy: proxy)
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(command.rawValue)
+        .animation(.easeInOut(duration: 0.8), value: tint)
+    }
+
+    private func blob(size: CGFloat, x: Double, y: Double, proxy: GeometryProxy) -> some View {
+        Circle()
+            .fill(tint.opacity(0.35))
+            .frame(width: size, height: size)
+            .blur(radius: 28)
+            .position(x: proxy.size.width / 2 + CGFloat(x) * proxy.size.width, y: proxy.size.height / 2 + CGFloat(y) * proxy.size.height)
     }
 }
 

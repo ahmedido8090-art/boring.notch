@@ -143,7 +143,6 @@ private struct ClipCard: View {
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .clipped()
-                    .privacyShielded()
                 HStack(spacing: 4) {
                     Image(systemName: icon).font(.system(size: 9))
                     Text(flashing ? String(localized: "Copied") : (entry.sourceApp ?? entry.date.formatted(date: .omitted, time: .shortened)))

@@ -2,7 +2,7 @@
 //  ExtrasSettingsView.swift
 //  boringNotch
 //
-//  The smaller add-ons: night mode, proximity privacy, Low Power Mode toggle and the
+//  The smaller add-ons: night mode, proximity brightness, Low Power Mode toggle and the
 //  rest. Each lives in its own section so a feature can be found, tried and switched
 //  off in one place.
 //
@@ -91,6 +91,8 @@ private struct ProximitySection: View {
     @Default(.featureFlagOverrides) private var overrides
     @Default(.proximityDeviceAddress) private var address
     @Default(.proximityWeakRSSI) private var weak
+    @Default(.proximityStrongRSSI) private var strong
+    @Default(.proximityDimLevel) private var dimLevel
     @Default(.proximityAwaySeconds) private var seconds
     @ObservedObject private var guardian = ProximityGuard.shared
     @State private var devices: [PairedDevice] = []
@@ -99,7 +101,7 @@ private struct ProximitySection: View {
 
     var body: some View {
         Section {
-            flagToggle(.proximity, info: "Blurs the clipboard, search results and message text while a Bluetooth device you carry is away from the Mac.")
+            flagToggle(.proximity, info: "The screen dims as a Bluetooth device you carry (like AirPods) gets farther from the Mac and comes back as it gets closer. Touching the keyboard or mouse always brings full brightness back at once.")
             if enabled {
                 Picker("Device you carry", selection: $address) {
                     Text("None").tag("")
@@ -107,36 +109,51 @@ private struct ProximitySection: View {
                 }
                 if !address.isEmpty {
                     HStack {
-                        Text("Status").foregroundStyle(.secondary)
+                        Text("Right now").foregroundStyle(.secondary)
                         Spacer()
-                        Text(statusText).foregroundStyle(guardian.isAway ? .orange : .secondary)
+                        Text(statusText).foregroundStyle(guardian.dimFactor < 0.99 ? .orange : .secondary)
                     }
                     .font(.caption)
                     HStack {
-                        Text("Away after")
-                        Slider(value: $seconds, in: 5...120, step: 5)
-                        Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
+                        Text("Dimmest")
+                        Slider(value: $dimLevel, in: 0.05...0.8)
+                        Text("\(Int(dimLevel * 100))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                    Button("I'm sitting at my Mac: use this signal as “close”") { guardian.calibrateNear() }
+                        .disabled(guardian.lastRSSI == nil)
+                    HStack {
+                        Text("Full brightness above")
+                        Slider(value: Binding(get: { Double(strong) }, set: { strong = max(Int($0), weak + 6) }), in: -90 ... -40, step: 1)
+                        Text("\(strong) dBm").monospacedDigit().frame(width: 64, alignment: .trailing)
                     }
                     HStack {
-                        Text("Signal limit")
-                        Slider(value: Binding(get: { Double(weak) }, set: { weak = Int($0) }), in: -95 ... -55, step: 1)
+                        Text("Dimmest below")
+                        Slider(value: Binding(get: { Double(weak) }, set: { weak = min(Int($0), strong - 6) }), in: -100 ... -50, step: 1)
                         Text("\(weak) dBm").monospacedDigit().frame(width: 64, alignment: .trailing)
+                    }
+                    HStack {
+                        Text("If it disconnects, dim after")
+                        Slider(value: $seconds, in: 5...120, step: 5)
+                        Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
                     }
                 }
             }
         } header: {
-            Text("Proximity privacy")
+            Text("Proximity brightness")
         } footer: {
-            HelpText("Works with devices that stay connected to this Mac over Bluetooth, like AirPods or a headset. An iPhone or Apple Watch usually isn't connected that way, and macOS doesn't let apps measure their distance, so they can't be used. A device that disconnects counts as away.")
+            HelpText("Works with a device that stays connected to this Mac over Bluetooth, like AirPods or a headset. An iPhone or Apple Watch usually isn't connected that way, and macOS doesn't let apps measure their distance, so they can't be used. Earbuds connected to your phone instead count as far away, but the screen only dims while you aren't using the Mac. Your own brightness is remembered and restored, and if you change it yourself while dimmed, that becomes the new normal.")
         }
         .onAppear { devices = ProximityGuard.pairedDevices() }
-        .onChange(of: address) { _, _ in ProximityGuard.shared.refresh() }
+        .onChange(of: address) { _, _ in
+            ProximityGuard.shared.refresh()
+            ProximityDimController.shared.refresh()
+        }
     }
 
     private var statusText: String {
-        if !guardian.deviceConnected { return String(localized: "Not connected: counts as away") }
-        let signal = guardian.lastRSSI.map { " (\($0) dBm)" } ?? ""
-        return (guardian.isAway ? String(localized: "Away") : String(localized: "Here")) + signal
+        if !guardian.deviceConnected { return String(localized: "Not connected: counts as far") + " · \(Int(guardian.dimFactor * 100))%" }
+        let signal = guardian.lastRSSI.map { "\($0) dBm · " } ?? ""
+        return signal + String(localized: "brightness \(Int(guardian.dimFactor * 100))%")
     }
 }
 
