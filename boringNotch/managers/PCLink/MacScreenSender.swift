@@ -73,6 +73,7 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             let stream = SCStream(filter: filter, configuration: config, delegate: self)
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
             try makeEncoder(width: width, height: height)
+            PCLinkClient.shared.sendJSON(.status, ["cmd": PCLinkValue.string("macInfo"), "width": PCLinkValue.number(Double(width)), "height": PCLinkValue.number(Double(height))])
             try await stream.startCapture()
             queue.async { self.stream = stream; self.needKeyFrame = true }
         } catch {

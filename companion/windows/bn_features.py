@@ -185,10 +185,20 @@ def install(app):
         screen.on_status(session, payload)
         viewer.on_status(session, payload)
 
+    from bn_control import MacController
+    controller = MacController(app, viewer)
+
+    def status_all(session, payload):
+        status(session, payload)
+        try:
+            controller.on_status(json.loads(payload.decode()))
+        except ValueError:
+            pass
+
     from bn_input import InputInjector
     injector = InputInjector(app)
     app.features.append(injector)
     app.handlers["input"] = injector.on_input
-    app.handlers["status"] = status
+    app.handlers["status"] = status_all
     app.handlers["videoFromMac"] = viewer.on_video
     app.menu_items += viewer.menu_items()
