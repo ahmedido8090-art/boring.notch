@@ -211,6 +211,7 @@
 		C0D300012F60000100000001 /* DropInteractionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D300022F60000100000001 /* DropInteractionState.swift */; };
 		C1A6A2B02D00000100000001 /* CameraSessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A6A2AF2D00000100000001 /* CameraSessionEngine.swift */; };
 		C1A6A2B12D00000100000001 /* CameraModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A6A2AE2D00000100000001 /* CameraModel.swift */; };
+		C571025E77FE72401A8027F9 /* PCControlCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDE7EA53B0BF21DB13F762B /* PCControlCard.swift */; };
 		C753579611800541624E6461 /* LyricsDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E957630C7BFCD060C3C07872 /* LyricsDiskCache.swift */; };
 		CCB6606B10A30F88E7458874 /* LyricsPrefetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A129C80CB4F52A8D697F68F3 /* LyricsPrefetcher.swift */; };
 		DB4B6FC7FF6D93EBD4629FD6 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721CAD40F74E0B3C74653DEA /* WatchBridge.swift */; };
@@ -439,6 +440,7 @@
 		AA07ARM22E7A0001 /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRouteManager.swift; sourceTree = "<group>"; };
 		AA2E533CA6A705F9150E9369 /* ClipboardShelfView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClipboardShelfView.swift; path = boringNotch/components/Shelf/Clipboard/ClipboardShelfView.swift; sourceTree = SOURCE_ROOT; };
 		AC1A62E8A12555B93329790B /* UniversalSearch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UniversalSearch.swift; path = boringNotch/helpers/UniversalSearch.swift; sourceTree = SOURCE_ROOT; };
+		ACDE7EA53B0BF21DB13F762B /* PCControlCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PCControlCard.swift; path = boringNotch/components/Notch/PCControlCard.swift; sourceTree = SOURCE_ROOT; };
 		AD33999E06D5F1111671590D /* OTPCodeCopier.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OTPCodeCopier.swift; path = boringNotch/managers/OTPCodeCopier.swift; sourceTree = SOURCE_ROOT; };
 		AFAD1670A870402D88BFFE47 /* AudioOutputRouteResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutputRouteResolver.swift; sourceTree = "<group>"; };
 		B08DFF1BE851317B6E3CD2BB /* CardOSD.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CardOSD.swift; path = boringNotch/components/OSD/Views/CardOSD.swift; sourceTree = SOURCE_ROOT; };
@@ -954,6 +956,7 @@
 				B6AC7F6DAEB6D9808AA410CE /* PCAudioPlayer.swift */,
 				754D3F9D643086B98E04EA05 /* PCFileTransfer.swift */,
 				E534611CC7C14F9D3AA26D2B /* PCAutoQualityController.swift */,
+				ACDE7EA53B0BF21DB13F762B /* PCControlCard.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1581,6 +1584,7 @@
 				EC931EB481D714BF9C19E2A8 /* PCAudioPlayer.swift in Sources */,
 				98C4A331E174B89948A70A4C /* PCFileTransfer.swift in Sources */,
 				92815B1357593ABDBB383EA0 /* PCAutoQualityController.swift in Sources */,
+				C571025E77FE72401A8027F9 /* PCControlCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

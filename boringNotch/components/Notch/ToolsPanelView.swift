@@ -16,6 +16,7 @@ struct ToolsPanelView: View {
     @ObservedObject private var watch = WatchBridge.shared
     @ObservedObject private var pc = PCLinkClient.shared.status
     @State private var note: String?
+    @State private var showPC = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -32,7 +33,10 @@ struct ToolsPanelView: View {
                     LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
                                    startPoint: .leading, endPoint: .trailing)
                 )
-                if let qr = model.qrImage {
+                if showPC {
+                    PCControlCard(onClose: { withAnimation(.smooth(duration: 0.2)) { showPC = false } })
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                } else if let qr = model.qrImage {
                     QRResultCard(image: qr, onCopied: { model.flash = String(localized: "Copied") }, onClose: { model.qrImage = nil })
                 }
             }
@@ -98,10 +102,9 @@ struct ToolsPanelView: View {
                 note = wasLive ? String(localized: "\(tool.title) off") : String(localized: "\(tool.title) on")
             }
         case .openPC:
-            if pc.state == .connected {
-                PCScreenViewer.shared.open()
-            } else {
-                openSettings(.pc)
+            switch pc.state {
+            case .off, .notPaired, .failed: openSettings(.pc)
+            default: withAnimation(.smooth(duration: 0.25)) { showPC = true }
             }
         case .eyeBreakNow:
             EyeBreakManager.shared.preview()

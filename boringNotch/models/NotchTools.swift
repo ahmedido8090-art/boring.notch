@@ -19,7 +19,7 @@ struct NotchTool: Identifiable, Equatable {
         case toggle
         case eyeBreakNow
         case lowPowerMode
-        /// Opens the PC's screen (or its settings when there is no PC to open).
+        /// Opens the PC card in the tab (or the PC settings when nothing is set up yet).
         case openPC
     }
 
