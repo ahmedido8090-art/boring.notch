@@ -32,6 +32,12 @@ final class PCAudioPlayer: @unchecked Sendable {
     private var startSeconds = 0.04
     private var maxSeconds = 0.14
     private var chunksSinceSettingsRead = 0
+    // Measurements, written to a file every few seconds so crackle can be understood instead of guessed at.
+    private var lastArrival: Double?
+    private var gaps: [Double] = []
+    private var underruns = 0
+    private var trims = 0
+    private var reportedAt = Date()
 
     init() {
         left = .allocate(capacity: capacity)
@@ -57,6 +63,10 @@ final class PCAudioPlayer: @unchecked Sendable {
             lock.withLock { startSeconds = cushion; maxSeconds = cushion + 0.1 }
         }
         if sampleRate != Double(chunk.sampleRate) { startEngine(rate: Double(chunk.sampleRate)) }
+        let arrival = ProcessInfo.processInfo.systemUptime
+        if let last = lastArrival { gaps.append((arrival - last) * 1000) }
+        lastArrival = arrival
+        if Date().timeIntervalSince(reportedAt) >= 5, !gaps.isEmpty { report() }
         let channels = AudioPCM.floats(fromInt16: chunk.samples, channels: chunk.channels)
         let l = channels[0], r = channels.count > 1 ? channels[1] : channels[0]
         lock.withLock {
@@ -65,7 +75,7 @@ final class PCAudioPlayer: @unchecked Sendable {
             let limit = Int(maxSeconds * rate)
             if fill + l.count > limit {
                 let drop = fill + l.count - Int(startSeconds * rate)
-                if drop > 0 { let d = min(drop, fill); readIndex = (readIndex + d) % capacity; fill -= d }
+                if drop > 0 { let d = min(drop, fill); readIndex = (readIndex + d) % capacity; fill -= d; trims += 1 }
             }
             var write = (readIndex + fill) % capacity
             for i in 0..<min(l.count, capacity - fill) {
@@ -75,6 +85,19 @@ final class PCAudioPlayer: @unchecked Sendable {
                 fill += 1
             }
             if !primed, Double(fill) >= startSeconds * rate { primed = true }
+        }
+    }
+
+    private func report() {
+        let sorted = gaps.sorted()
+        let line = String(format: "%@ Mac sound in: %d chunks, gap ms median %.1f p99 %.1f max %.1f | underruns %d trims %d | cushion %.0f ms\n",
+                          ISO8601DateFormatter().string(from: Date()), sorted.count, sorted[sorted.count / 2], sorted[max(0, Int(Double(sorted.count) * 0.99) - 1)],
+                          sorted.last ?? 0, lock.withLock { underruns }, lock.withLock { trims }, startSeconds * 1000)
+        gaps = []
+        reportedAt = Date()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pcaudio.log")
+        if let data = line.data(using: .utf8) {
+            if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() } else { try? data.write(to: url) }
         }
     }
 
@@ -94,7 +117,7 @@ final class PCAudioPlayer: @unchecked Sendable {
                 }
                 self.readIndex = (self.readIndex + available) % self.capacity
                 self.fill -= available
-                if self.primed, self.fill == 0 { self.primed = false }  // ran dry: refill the cushion before going on
+                if self.primed, self.fill == 0 { self.primed = false; self.underruns += 1 }  // ran dry: refill the cushion before going on
             }
             return noErr
         }

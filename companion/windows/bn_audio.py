@@ -61,9 +61,25 @@ class AudioSender:
                         break
             rate, channels = int(device["defaultSampleRate"]), int(device["maxInputChannels"])
 
+            stats = {"last": None, "gaps": [], "send": [], "n": 0, "t": time.time(), "status": 0}
+
             def callback(data, frames, info, status):
+                now = time.perf_counter()
+                if stats["last"] is not None:
+                    stats["gaps"].append((now - stats["last"]) * 1000)
+                stats["last"] = now
+                if status:
+                    stats["status"] += 1
                 if session.alive and not self.viewer.is_open():
+                    t0 = time.perf_counter()
                     session.send("audioFromPC", pack(rate, 2, to_stereo(data, channels)))
+                    stats["send"].append((time.perf_counter() - t0) * 1000)
+                stats["n"] += 1
+                if time.time() - stats["t"] >= 5 and stats["gaps"]:
+                    g, s = sorted(stats["gaps"]), sorted(stats["send"] or [0])
+                    log.info("PC sound out: %d chunks, gap ms median %.1f p99 %.1f max %.1f | send ms median %.2f max %.1f | stream flags %d",
+                             len(g), g[len(g) // 2], g[int(len(g) * 0.99) - 1], g[-1], s[len(s) // 2], s[-1], stats["status"])
+                    stats.update(gaps=[], send=[], t=time.time(), status=0)
                 return None, pa.paContinue
 
             self.stream = self.pa.open(format=pa.paInt16, channels=channels, rate=rate, input=True, input_device_index=device["index"],

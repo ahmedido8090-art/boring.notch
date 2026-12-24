@@ -204,7 +204,10 @@ final class PCLinkClient: @unchecked Sendable {
         tcp.noDelay = true
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 10
-        let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: PCLink.port)!, using: NWParameters(tls: tls, tcp: tcp))
+        let parameters = NWParameters(tls: tls, tcp: tcp)
+        // Real-time class: on Wi-Fi this puts the traffic in the video queue, which waits less for other devices.
+        parameters.serviceClass = .interactiveVideo
+        let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: PCLink.port)!, using: parameters)
         connection = conn
         decoder = PCLink.Decoder()
         authenticated = false
@@ -366,5 +369,5 @@ extension Defaults.Keys {
     /// Sound follows the screen being watched, both ways.
     static let pcLinkSound = Key<Bool>("pcLinkSound", default: true)
     /// How much sound the Mac holds back before playing the PC's, in milliseconds.
-    static let pcLinkSoundCushionMs = Key<Double>("pcLinkSoundCushionMs", default: 40)
+    static let pcLinkSoundCushionMs = Key<Double>("pcLinkSoundCushionMs", default: 110)
 }

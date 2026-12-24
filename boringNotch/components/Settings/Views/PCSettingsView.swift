@@ -66,11 +66,11 @@ struct PCSettingsView: View {
                         Toggle("Sound follows the screen being watched", isOn: $sound)
                         if sound {
                             HStack {
-                                Text("Sound sync")
-                                Slider(value: $cushion, in: 15...150, step: 5)
+                                Text("Smooth sound")
+                                Slider(value: $cushion, in: 15...200, step: 5)
                                 Text("\(Int(cushion)) ms").monospacedDigit().frame(width: 52, alignment: .trailing)
                             }
-                            HelpText("The PC's sound on this Mac is held back a little so it can't crackle. Lower this if the sound lags the picture, raise it if it crackles.")
+                            HelpText("Wi-Fi delivers data in short bursts, so the PC's sound is held back a little to stay smooth, and the picture is held back by the same amount so they stay together. Raise it if the sound crackles, lower it for a more immediate picture, or turn the sound off for an instant picture.")
                         }
                         Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             .disabled(status.state != .connected)

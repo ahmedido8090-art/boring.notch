@@ -30,6 +30,20 @@ final class PCVideoRenderer: @unchecked Sendable {
         var height = 0
     }
 
+    private var lastRelease = 0.0
+    private var cachedDelay = 0.0
+    private var delayReadAt = 0.0
+
+    /// How long to hold each picture back: the sound's cushion less what the sound's own path adds anyway (about 25 ms).
+    private func displayDelay() -> Double {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - delayReadAt > 0.5 {
+            delayReadAt = now
+            cachedDelay = Defaults[.pcLinkSound] ? max(0, Defaults[.pcLinkSoundCushionMs] / 1000 - 0.025) : 0
+        }
+        return cachedDelay
+    }
+
     private var windowStart = Date()
     private var frames = 0
     private var bytes = 0
@@ -64,10 +78,17 @@ final class PCVideoRenderer: @unchecked Sendable {
         guard !waitingForKeyFrame, let format else { return }
         let avcc = H264Stream.avcc(from: nals)
         guard !avcc.isEmpty, let sample = Self.makeSample(avcc: avcc, format: format) else { return }
-        DispatchQueue.main.async {
+        // With sound on, the picture waits as long as the sound's cushion so the two stay together. Releases never go
+        // out of order, even while the slider is being moved.
+        let now = ProcessInfo.processInfo.systemUptime
+        let release = max(now + displayDelay(), lastRelease + 0.0005)
+        lastRelease = release
+        let wait = release - now
+        let show = {
             if self.layer.status == .failed { self.layer.flush() }
             self.layer.enqueue(sample)
         }
+        if wait < 0.002 { DispatchQueue.main.async(execute: show) } else { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: show) }
         frames += 1
         bytes += payload.count
         if let clockOffset { transit.append((Date().timeIntervalSince1970 - (frame.captureTime - clockOffset)) * 1000) }
