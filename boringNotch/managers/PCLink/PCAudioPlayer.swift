@@ -36,6 +36,7 @@ final class PCAudioPlayer: @unchecked Sendable {
     private var lastArrival: Double?
     private var gaps: [Double] = []
     private var underruns = 0
+    var underrunCount: Int { lock.withLock { underruns } }
     private var trims = 0
     private var reportedAt = Date()
 

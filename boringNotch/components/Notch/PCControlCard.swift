@@ -12,6 +12,7 @@ import SwiftUI
 
 struct PCControlCard: View {
     let onClose: () -> Void
+    @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var status = PCLinkClient.shared.status
     @Default(.pcLinkQuality) private var quality
     @Default(.pcLinkPaused) private var paused
@@ -56,6 +57,7 @@ struct PCControlCard: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(dropTargeted ? Color.effectiveAccent : .white.opacity(0.15), lineWidth: dropTargeted ? 2 : 1))
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            vm.dropInteraction.dropEvent = true  // so the notch doesn't treat this drop as a stray one and close
             for provider in providers {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in if let url { PCFileTransfer.shared.send(urls: [url]) } }
             }

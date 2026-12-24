@@ -77,7 +77,7 @@ def write_text(text):
         user32.CloseClipboard()
 
 
-MAX_IMAGE = 6 * 1024 * 1024
+MAX_IMAGE = 3 * 1024 * 1024
 CF_DIB = 8
 MAX_HISTORY = 40
 MAX_HISTORY_IMAGE_BYTES = 48 * 1024 * 1024
@@ -175,12 +175,14 @@ class ClipboardSync:
         self.last_seq = user32.GetClipboardSequenceNumber()
         self.running = False
         self.history = History()
+        self.pending = None
 
     @property
     def share(self):
         return self.app.settings.get("clipboard", True)
 
     def on_connect(self, session):
+        self.pending = None
         self.last_seq = user32.GetClipboardSequenceNumber()  # what was copied before connecting stays private
         self.running = True
         threading.Thread(target=self.watch, args=(session,), daemon=True).start()
@@ -202,7 +204,12 @@ class ClipboardSync:
                 elif png:
                     self.history.add("pc", png=png)
                     if self.share and not self.app.paused and len(png) <= MAX_IMAGE:
-                        session.send("clipboardImage", png)
+                        self.pending = png
+            # A picture is a big message on the shared connection: while a screen is being watched it waits.
+            busy = getattr(self.app, "screen_busy", lambda: False)() or (getattr(self.app, "viewer", None) and self.app.viewer.is_open())
+            if self.pending and not busy and self.share and not self.app.paused:
+                session.send("clipboardImage", self.pending)
+                self.pending = None
             time.sleep(0.3)
 
     def on_clipboard(self, session, payload):

@@ -42,11 +42,16 @@ final class PCClipboardSync {
     }
 
     func stop() {
+        pendingImage = nil
         timer?.invalidate()
         timer = nil
     }
 
     private func poll() {
+        if let png = pendingImage, !watching {
+            pendingImage = nil
+            if Defaults[.pcLinkShareClipboard], !Defaults[.pcLinkPaused] { PCLinkClient.shared.send(.clipboardImage, png) }
+        }
         let board = NSPasteboard.general
         guard board.changeCount != lastCount else { return }
         lastCount = board.changeCount
@@ -57,11 +62,15 @@ final class PCClipboardSync {
         if let text = board.string(forType: .string), !text.isEmpty {
             if text.count <= Self.maxLength { PCLinkClient.shared.sendJSON(.clipboard, ["text": text]) }
         } else if let png = Self.pngFromPasteboard(board), png.count <= Self.maxImageBytes {
-            PCLinkClient.shared.send(.clipboardImage, png)
+            if watching { pendingImage = png } else { PCLinkClient.shared.send(.clipboardImage, png) }
         }
     }
 
-    static let maxImageBytes = 6 * 1024 * 1024
+    static let maxImageBytes = 3 * 1024 * 1024
+    private var pendingImage: Data?
+
+    /// A picture is a big message on the shared connection: while a screen is being watched (picture and sound in flight) it waits.
+    private var watching: Bool { PCScreenViewer.shared.isOpen || MacScreenSender.shared.isRunning }
 
     /// A copied picture as PNG bytes, whatever form it was copied in.
     private static func pngFromPasteboard(_ board: NSPasteboard) -> Data? {

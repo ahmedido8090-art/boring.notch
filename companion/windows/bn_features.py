@@ -28,12 +28,12 @@ class AutoQuality:
         self.last_change = float("-inf")
         self.blocked = {}
 
-    def feed(self, transit_ms, now, fps_short=False):
+    def feed(self, transit_ms, now, fps_short=False, bad_ms=None):
         if transit_ms is not None:
             self.recent.append(transit_ms)
             del self.recent[:-90]
         above = (transit_ms - min(self.recent)) if transit_ms is not None else 0
-        is_bad = fps_short or above > self.BAD_MS
+        is_bad = fps_short or above > (bad_ms or self.BAD_MS)
         is_good = not fps_short and transit_ms is not None and above < self.GOOD_MS
         self.bad = self.bad + 1 if is_bad else 0
         self.good = self.good + 1 if is_good else 0
@@ -217,7 +217,7 @@ class MacViewer:
                 mean = sum(self.lag_samples) / len(self.lag_samples)
                 self.lag_samples = []
                 if self.app.quality == "auto" and now >= self.ignore_until:
-                    new = self.auto.feed(mean, now)
+                    new = self.auto.feed(mean, now, bad_ms=90 if self.app.settings.get('sound', True) else None)
                     if new:
                         log.info("auto quality -> %s", new)
                         self.ignore_until = now + 4

@@ -33,14 +33,16 @@ struct AutoQuality {
 
     /// Call once a second while watching. `transitMs` is the average travel time that second (nil if no pictures came);
     /// `fpsShort` says the picture rate fell well short of what the sender was asked for. Returns the new level when it changes.
-    mutating func feed(transitMs: Double?, fpsShort: Bool, at now: Double) -> PCQuality? {
+    /// `badAboveMs` can be lowered (the sound's cushion, less a margin): audio shares the connection with the picture,
+    /// so queuing that the picture could stand would already starve it. `stressed` marks a second in which the sound ran dry.
+    mutating func feed(transitMs: Double?, fpsShort: Bool, stressed: Bool = false, badAboveMs: Double = AutoQuality.badAboveBaselineMs, at now: Double) -> PCQuality? {
         if let transitMs {
             recent.append(transitMs)
             if recent.count > 90 { recent.removeFirst() }
         }
         let above = transitMs.map { $0 - (recent.min() ?? $0) } ?? 0
-        let isBad = fpsShort || above > Self.badAboveBaselineMs
-        let isGood = !fpsShort && transitMs != nil && above < Self.goodBelowBaselineMs
+        let isBad = fpsShort || stressed || above > badAboveMs
+        let isGood = !fpsShort && !stressed && transitMs != nil && above < Self.goodBelowBaselineMs
         bad = isBad ? bad + 1 : 0
         good = isGood ? good + 1 : 0
         guard let index = Self.ladder.firstIndex(of: level) else { return nil }
