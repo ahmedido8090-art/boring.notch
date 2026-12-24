@@ -188,6 +188,9 @@ def build_state(app):
         "transfer": files.transfer if files else None,
         "received": os.path.basename(files.last_received) if files and files.last_received else None,
         "autostart": autostart_state(),
+        "allowUpdates": app.allow_updates,
+        "build": getattr(getattr(app, "updates", None), "build", None),
+        "lastUpdate": getattr(getattr(app, "updates", None), "last", None),
     }
 
 
@@ -196,8 +199,9 @@ def handle_action(app, path, body):
         key, value = body.get("key"), body.get("value")
         if key == "paused" and isinstance(value, bool):
             app.set_paused(value)
-        elif key in ("allowControl", "allowControlMac", "allowFiles") and isinstance(value, bool):
-            setattr(app, {"allowControl": "allow_control", "allowControlMac": "allow_control_mac", "allowFiles": "allow_files"}[key], value)
+        elif key in ("allowControl", "allowControlMac", "allowFiles", "allowUpdates") and isinstance(value, bool):
+            setattr(app, {"allowControl": "allow_control", "allowControlMac": "allow_control_mac", "allowFiles": "allow_files",
+                          "allowUpdates": "allow_updates"}[key], value)
             app.save_settings()
             app.activity(f"{key} {'on' if value else 'off'}")
         elif key in ("clipboard", "sound") and isinstance(value, bool):

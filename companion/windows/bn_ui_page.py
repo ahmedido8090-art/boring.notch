@@ -152,6 +152,8 @@ function clipboard(){return `<h1>Clipboard</h1><p class="sub">The last things co
 function activity(){return `<h1>Activity</h1><p class="sub">What has happened since this companion started.</p><div class="list log" style="margin-top:16px">${S.activity.length?S.activity.map(a=>`<div class="item"><time>${clock(a.t)}</time><div class="t">${esc(a.text)}</div></div>`).join(''):'<p class="empty">Nothing yet.</p>'}</div>`}
 function settings(){return `<h1>Settings</h1><div class="list" style="margin-top:20px">
 ${S.autostart===null?'<div class="item"><div class="t"><b>Start with Windows</b><span>The startup task isn’t set up on this PC.</span></div></div>':sw('autostart','Start with Windows','Opens quietly in the tray when you sign in',S.autostart)}
+${sw('allowUpdates','Updates from the Mac','The paired Mac can install a newer companion here. It goes back to this one by itself if the new one doesn’t start.',S.allowUpdates)}
+<div class="item"><div class="t"><b>Version</b><span>${S.build?esc(S.build):'unknown'}${S.lastUpdate?(S.lastUpdate.result==='ok'?' · updated from the Mac '+ago2(S.lastUpdate.t):' · the last update didn’t start, so the old version was kept ('+esc(S.lastUpdate.reason||'')+')'):''}</span></div></div>
 <div class="item"><div class="t"><b>Log folder</b><span>For troubleshooting</span></div><button class="btn" data-act="logs">Open</button></div>
 <div class="item"><div class="t"><b>Quit the companion</b><span>The Mac can’t connect until you start it again</span></div><button class="btn danger" data-act="quit">Quit</button></div></div>`}
 const VIEWS={overview,pairing,files,clipboard,activity,settings};

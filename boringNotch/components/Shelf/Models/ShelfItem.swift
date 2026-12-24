@@ -147,6 +147,12 @@ struct ShelfItem: Identifiable, Codable, Equatable {
         guard case let .file(bookmarkData) = kind,
               let url = Bookmark(data: bookmarkData).resolvedURL else { return }
 
+        // Files that came from the PC live in the app's inbox and go when they leave the shelf.
+        if PCInbox.contains(url) {
+            PCInbox.discard(url)
+            return
+        }
+
         // Handle temporary files
         if isTemporary {
             TemporaryFileStorageService.shared.removeTemporaryFileIfNeeded(at: url)

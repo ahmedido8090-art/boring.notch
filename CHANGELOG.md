@@ -5,6 +5,7 @@ Each release has a heading `## <version>` followed by bullet points. Release not
 
 ## 4.0
 
+- My PC: files from the PC wait on the shelf (nothing is saved until you choose), a Send to PC drop zone and menu item, and the Mac keeps the PC's companion up to date over the link, with an automatic rollback if the new version doesn't start.
 - Layout: reorder the music, calendar and mirror modules and the tabs, choose the opening tab, save presets.
 - Search across files, clipboard, lyrics, pins and commands, and pin anything (`@` picks a source, `#` filters, `>` runs a command).
 - Haptics, sound packs and fluid motion, each with a Try button; reduce motion, reduce transparency and increase contrast for the notch.

@@ -12,6 +12,39 @@ import CryptoKit
 import Defaults
 import Foundation
 
+/// Where files from the PC wait until you choose what to do with them: a folder inside the app, with each file on the
+/// notch's shelf. Nothing goes to Downloads or anywhere else on its own.
+enum PCInbox {
+    static var directory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let url = base.appendingPathComponent("PC Files", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func contains(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/")
+    }
+
+    /// Deletes a received file and the folder it arrived in.
+    static func discard(_ url: URL) {
+        guard contains(url) else { return }
+        let folder = url.deletingLastPathComponent()
+        try? FileManager.default.removeItem(at: folder == directory ? url : folder)
+    }
+
+    /// Half-finished downloads from a crash, and files nobody kept on the shelf for a week.
+    @MainActor static func tidy() {
+        let kept = Set(ShelfStateViewModel.shared.items.compactMap { $0.fileURL?.deletingLastPathComponent().standardizedFileURL.path })
+        let week = Date().addingTimeInterval(-7 * 86_400)
+        for entry in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            if entry.lastPathComponent.hasSuffix(".part") { try? FileManager.default.removeItem(at: entry); continue }
+            let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            if !kept.contains(entry.standardizedFileURL.path), modified < week { try? FileManager.default.removeItem(at: entry) }
+        }
+    }
+}
+
 final class PCFileTransfer: @unchecked Sendable {
     static let shared = PCFileTransfer()
     private let queue = DispatchQueue(label: "boringNotch.pclink.files")
@@ -42,11 +75,18 @@ final class PCFileTransfer: @unchecked Sendable {
     }
 
     func send(_ url: URL) {
-        queue.async { [self] in
-            guard isConnected else { return note("Connect to the PC first") }
-            guard !Defaults[.pcLinkPaused] else { return note("Sharing is paused") }
+        // The file is opened here, while any access the caller holds (a shelf item's bookmark) is still in force; an open handle stays readable.
+        let opened: (handle: FileHandle, size: Int64)? = {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = (attributes[.size] as? NSNumber)?.int64Value,
-                  size <= PCFile.maxSize, let handle = try? FileHandle(forReadingFrom: url) else { return note("Couldn't read \(url.lastPathComponent)") }
+                  size <= PCFile.maxSize, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            return (handle, size)
+        }()
+        queue.async { [self] in
+            guard isConnected else { try? opened?.handle.close(); return note("Connect to the PC first") }
+            guard !Defaults[.pcLinkPaused] else { try? opened?.handle.close(); return note("Sharing is paused") }
+            guard let (handle, size) = opened else { return note("Couldn't read \(url.lastPathComponent)") }
             nextID &+= 1
             let id = nextID
             activeSends += 1
@@ -103,8 +143,7 @@ final class PCFileTransfer: @unchecked Sendable {
             }
             guard Defaults[.pcLinkAllowFiles], !Defaults[.pcLinkPaused] else { return refuse("off") }
             guard size >= 0, size <= PCFile.maxSize, incoming.count < PCFile.maxOffersAtOnce, incoming[id] == nil else { return refuse("too big") }
-            guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return refuse("no folder") }
-            let part = downloads.appendingPathComponent(".bn-\(UUID().uuidString).part")
+            let part = PCInbox.directory.appendingPathComponent(".bn-\(UUID().uuidString).part")
             guard FileManager.default.createFile(atPath: part.path, contents: nil), let handle = try? FileHandle(forWritingTo: part) else { return refuse("can't write") }
             incoming[id] = Incoming(handle: handle, part: part, name: PCFile.safeName(rawName), size: size)
             progress("Receiving \(PCFile.safeName(rawName))", 0)
@@ -139,13 +178,20 @@ final class PCFileTransfer: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: file.part)
                 return finish("\(file.name) arrived damaged, so it was discarded")
             }
-            let folder = file.part.deletingLastPathComponent()
-            let name = PCFile.uniqueName(file.name) { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
-            let destination = folder.appendingPathComponent(name)
+            // Its own folder, so two files with the same name never collide and the name stays as the PC sent it.
+            let folder = PCInbox.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let destination = folder.appendingPathComponent(file.name)
             do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try FileManager.default.moveItem(at: file.part, to: destination)
-                DispatchQueue.main.async { PCLinkClient.shared.status.lastReceived = destination }
-                finish("Received \(name) in Downloads")
+                DispatchQueue.main.async {
+                    PCLinkClient.shared.status.lastReceived = destination
+                    if let bookmark = try? Bookmark(url: destination) {
+                        ShelfStateViewModel.shared.add([ShelfItem(kind: .file(bookmark: bookmark.data))])
+                        Defaults[.shelfMode] = "files"
+                    }
+                }
+                finish("\(file.name) is on your shelf")
             } catch {
                 try? FileManager.default.removeItem(at: file.part)
                 finish("Couldn't save \(file.name)")
@@ -218,6 +264,7 @@ final class PCFileTransfer: @unchecked Sendable {
         PCLinkClient.shared.onMessage(.fileDone) { files.handleDone($0) }
         PCLinkClient.shared.onMessage(.fileCancel) { files.handleCancel($0) }
         PCLinkClient.shared.onDisconnect { files.dropAll() }
+        DispatchQueue.main.async { PCInbox.tidy() }
     }
 
     /// The window that asks which files to send.

@@ -43,6 +43,9 @@ enum PCLink {
         case fileChunk = 0x81
         case fileDone = 0x82
         case fileCancel = 0x83
+        /// Updating the companion: the files (Mac to PC) and how it went (PC to Mac).
+        case update = 0x90
+        case updateStatus = 0x91
     }
 
     struct Message: Equatable {

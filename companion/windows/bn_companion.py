@@ -198,6 +198,9 @@ class App:
         self.allow_control_mac = self.settings.get("allow_control_mac", True)  # this PC may control the Mac from the 'My Mac' window
         self.allow_control = self.settings.get("allow_control", True)  # the Mac may type on this PC
         self.allow_files = self.settings.get("allow_files", True)  # the Mac may put files in Downloads
+        self.allow_updates = self.settings.get("allow_updates", True)  # the paired Mac may update this companion
+        self.listening = threading.Event()  # set once the server accepts connections
+        self.stop_tray = lambda: None  # the tray replaces this
         self.quality = self.settings.get("quality", "balanced") if self.settings.get("quality") in ("auto", "sharp", "balanced", "fast") else "balanced"
         self.connected_since = None
         self.activity_log = []  # newest last: (time, text)
@@ -209,7 +212,7 @@ class App:
 
     def save_settings(self):
         self.settings.update(paused=self.paused, allow_control_mac=self.allow_control_mac, allow_control=self.allow_control,
-                             allow_files=self.allow_files, quality=self.quality)
+                             allow_files=self.allow_files, allow_updates=self.allow_updates, quality=self.quality)
         write_json(DATA / "settings.json", self.settings)
 
     def activity(self, text: str):
@@ -234,6 +237,7 @@ class App:
         server.bind(("0.0.0.0", link.PORT))
         server.listen(4)
         log.info("listening on %d, certificate %s", link.PORT, self.fingerprint[:16])
+        self.listening.set()
         while not self.stop_event.is_set():
             try:
                 raw, addr = server.accept()
@@ -313,7 +317,8 @@ class App:
                 session.authed = True
                 if old:
                     old.close()
-                session.send_json("authResult", {"ok": True, "name": socket.gethostname()})
+                info = getattr(self, "updates", None)
+                session.send_json("authResult", {"ok": True, "name": socket.gethostname(), **(info.hello_info() if info else {})})
                 self.connected_since = time.time()
                 self.activity(f"{session.name} connected")
                 for f in self.features:
@@ -382,6 +387,7 @@ def run_tray(app: App):
     )
     icon = pystray.Icon("BNCompanion", icon_image(True), "Boring Notch companion", menu)
     app.notify = lambda title, text: icon.notify(text, title)
+    app.stop_tray = icon.stop
 
     def watcher():
         # A file named pair.now asks for the pairing code too: handy for setting up without the mouse.
@@ -404,7 +410,7 @@ def main():
     except Exception:
         pass
     app = App()
-    for module in ("bn_features", "bn_files", "bn_ui"):
+    for module in ("bn_features", "bn_files", "bn_update", "bn_ui"):
         try:
             mod = __import__(module)
             mod.install(app)

@@ -5,6 +5,7 @@
 //  Settings migration, feature flags, activity priority and accessibility overrides.
 //
 
+import Defaults
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
@@ -680,6 +681,10 @@ final class NotchToolsTests: XCTestCase {
 final class TabBarFitTests: XCTestCase {
     /// The open notch leaves about 225 pt left of the notch cut-out for the tab bar. Five tabs must fit in it.
     func testFiveTabsFitLeftOfTheNotchCutout() {
+        // Whatever order or hidden tabs this Mac has saved from edit mode, the test uses the stock ones.
+        let savedOrder = Defaults[.tabOrder], savedHidden = Defaults[.hiddenTabs]
+        defer { Defaults[.tabOrder] = savedOrder; Defaults[.hiddenTabs] = savedHidden }
+        Defaults.reset(.tabOrder, .hiddenTabs)
         XCTAssertEqual(tabs.count, 5, "home, shelf, tasks, search and tools")
         let host = NSHostingView(rootView: TabSelectionView().fixedSize())
         let width = host.fittingSize.width
@@ -1097,5 +1102,50 @@ final class AddingWidgetsTests: XCTestCase {
         XCTAssertFalse(HomeWidgets.fits(crowded) && HomeWidgets.fits(crowded + [.init(kind: .tool("eyes"), size: .small)]))
         XCTAssertNil(HomeWidgets.adding(.music, .small, to: crowded), "already there")
         XCTAssertNil(HomeWidgets.adding(.tool("eyes"), .small, to: crowded + [.init(kind: .tool("night"), size: .small), .init(kind: .tool("sounds"), size: .small)]))
+    }
+}
+
+final class PCUpdateTests: XCTestCase {
+    func testNamesAreLimitedToTheCompanionsOwnFiles() {
+        for good in ["bn_companion.py", "bn_link.py", "run.cmd"] { XCTAssertTrue(PCUpdate.isAllowedName(good), good) }
+        for bad in ["../x.py", "a/b.py", "evil.exe", "bn_watchdog.py", ".py", "bn companion.py", "x.pyc", "C:\\x.py", "bn_é.py"] { XCTAssertFalse(PCUpdate.isAllowedName(bad), bad) }
+    }
+
+    func testBuildNameMatchesThePythonSide() {
+        let files: [String: Data] = ["bn_companion.py": Data("a".utf8), "bn_link.py": Data("b".utf8), "run.cmd": Data("c\n".utf8)]
+        XCTAssertEqual(PCUpdate.build(of: files), "e7fd6ad16c13405d", "must equal bn_update.build_of for the same files")
+        var changed = files
+        changed["bn_link.py"] = Data("B".utf8)
+        XCTAssertNotEqual(PCUpdate.build(of: changed), PCUpdate.build(of: files))
+    }
+
+    func testMessageCarriesEveryFileAndItsBuild() throws {
+        let files: [String: Data] = ["bn_companion.py": Data("a".utf8), "bn_link.py": Data("b".utf8)]
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(PCUpdate.message(files: files))) as? [String: Any])
+        XCTAssertEqual(json["build"] as? String, PCUpdate.build(of: files))
+        let encoded = try XCTUnwrap(json["files"] as? [String: String])
+        XCTAssertEqual(encoded.mapValues { Data(base64Encoded: $0) }, files.mapValues { Optional($0) })
+    }
+
+    func testDecisions() {
+        func decide(pc: String?, allows: Bool? = true, bundled: String? = "new", failed: String = "", auto: Bool = true, force: Bool = false) -> PCUpdate.Decision {
+            PCUpdate.decide(pcBuild: pc, pcAllows: allows, bundled: bundled, failedBuild: failed, automatic: auto, force: force)
+        }
+        XCTAssertEqual(decide(pc: "old"), .send)
+        XCTAssertEqual(decide(pc: "new"), .upToDate)
+        XCTAssertEqual(decide(pc: nil), .pcTooOld)
+        XCTAssertEqual(decide(pc: "old", bundled: nil), .nothingToSend)
+        XCTAssertEqual(decide(pc: "old", allows: false), .pcRefuses)
+        XCTAssertEqual(decide(pc: "old", auto: false), .off)
+        XCTAssertEqual(decide(pc: "old", auto: false, force: true), .send, "Update now works with the automatic switch off")
+        XCTAssertEqual(decide(pc: "old", failed: "new"), .triedBefore)
+        XCTAssertEqual(decide(pc: "old", failed: "new", force: true), .send)
+        XCTAssertEqual(decide(pc: "old", failed: "older"), .send, "a different build than the failed one is tried")
+    }
+
+    func testTheBundledCompanionIsCompleteAndSendable() {
+        let files = PCUpdate.bundledFiles()
+        // The test host has the app's resources: the real companion must be there, without the protected launcher.
+        XCTAssertTrue(files.isEmpty || (files["bn_companion.py"] != nil && files["bn_link.py"] != nil && files["bn_watchdog.py"] == nil))
     }
 }

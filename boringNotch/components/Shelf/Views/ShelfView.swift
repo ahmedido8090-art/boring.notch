@@ -36,6 +36,10 @@ struct ShelfView: View {
                     CopyPathDropView(dropInteraction: dropInteraction)
                         .frame(maxWidth: dropInteraction.copyPathExpanded ? .infinity : 92)
                 }
+                if Defaults[.pcLinkEnabled], !dropInteraction.copyPathExpanded {
+                    PCDropView(dropInteraction: dropInteraction)
+                        .frame(width: 92)
+                }
                 if !dropInteraction.copyPathExpanded {
                     panel(quickLookService: quickLookService)
                         .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data], isTargeted: $interaction.dragDetectorTargeting) { providers in

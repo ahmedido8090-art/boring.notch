@@ -29,6 +29,10 @@ final class PCLinkStatus: ObservableObject {
     @Published var transferText: String?
     @Published var transferFraction: Double?
     @Published var lastReceived: URL?
+    /// Updating the companion: the build the PC runs, the build this Mac carries, and a line about how it is going.
+    @Published var pcBuild: String?
+    @Published var bundledBuild: String?
+    @Published var updateText: String?
 }
 
 /// The pinned certificate and the token, kept in the Keychain.
@@ -85,6 +89,8 @@ final class PCLinkClient: @unchecked Sendable {
     private var decoder = PCLink.Decoder()
     private var handlers: [PCLink.Kind: (Data) -> Void] = [:]
     private var connectedObservers: [() -> Void] = []
+    /// What the PC said about itself when it accepted this Mac (its build, whether it takes updates, how its last update went). Read on `queue`.
+    private(set) var peerInfo: [String: Any] = [:]
     private var disconnectedObservers: [() -> Void] = []
     private var pingTimer: DispatchSourceTimer?
     private var retryWork: DispatchWorkItem?
@@ -315,7 +321,9 @@ final class PCLinkClient: @unchecked Sendable {
                 authenticated = true
                 retryDelay = 2
                 let name = json?["name"] as? String ?? "PC"
-                DispatchQueue.main.async { self.status.pcName = name }
+                peerInfo = json ?? [:]
+                let build = json?["build"] as? String
+                DispatchQueue.main.async { self.status.pcName = name; self.status.pcBuild = build }
                 setState(.connected)
                 startPinging()
                 connectedObservers.forEach { $0() }
@@ -395,6 +403,10 @@ extension Defaults.Keys {
     static let pcLinkQuality = Key<PCQuality>("pcLinkQuality", default: .balanced)
     /// Whether the PC may put files in Downloads.
     static let pcLinkAllowFiles = Key<Bool>("pcLinkAllowFiles", default: true)
+    /// Send the PC the newest companion when it connects and is behind.
+    static let pcLinkAutoUpdate = Key<Bool>("pcLinkAutoUpdate", default: true)
+    /// The build the PC tried and went back from; not sent again unless asked for.
+    static let pcUpdateFailedBuild = Key<String>("pcUpdateFailedBuild", default: "")
 }
 
 extension PCQuality: Defaults.Serializable {}

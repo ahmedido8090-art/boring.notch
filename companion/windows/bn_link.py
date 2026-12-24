@@ -12,6 +12,7 @@ KINDS = {
     "videoFromPC": 0x10, "videoFromMac": 0x11, "input": 0x20, "clipboard": 0x30, "clipboardImage": 0x31, "power": 0x40,
     "audioFromPC": 0x50, "audioFromMac": 0x51, "ping": 0x60, "pong": 0x61, "pause": 0x70, "status": 0x71,
     "fileOffer": 0x80, "fileChunk": 0x81, "fileDone": 0x82, "fileCancel": 0x83,
+    "update": 0x90, "updateStatus": 0x91,
 }
 NAMES = {v: k for k, v in KINDS.items()}
 

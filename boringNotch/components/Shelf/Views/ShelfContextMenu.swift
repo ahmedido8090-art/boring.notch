@@ -11,6 +11,7 @@
 
 import Foundation
 import AppKit
+import Defaults
 import SwiftUI
 import UniformTypeIdentifiers
 import CoreServices
@@ -34,6 +35,8 @@ struct Strings {
     static let copy = String(localized: "Copy", comment: "Context menu item: Copy")
     static let copyPath = String(localized: "Copy Path", comment: "Context menu item: Copy Path")
     static let remove = String(localized: "Remove", comment: "Context menu item: Remove")
+    static let saveTo = String(localized: "Save to…", comment: "Context menu item: choose a folder for a file from the PC")
+    static let sendToPC = String(localized: "Send to PC", comment: "Context menu item: send the file to the linked Windows PC")
 }
 
 enum ContextMenuAction: String {
@@ -49,6 +52,8 @@ enum ContextMenuAction: String {
     case convertImage
     case createPDF
     case compress
+    case saveTo
+    case sendToPC
 }
 
 @MainActor
@@ -156,6 +161,8 @@ static func present(
         menu.addItem(openWith)
     }
 
+    if selectedFileURLs.contains(where: { PCInbox.contains($0) }) { addMenuItem(title: Strings.saveTo, contextAction: .saveTo) }
+    if !selectedFileURLs.isEmpty, Defaults[.pcLinkEnabled], !selectedFileURLs.contains(where: { isDirectory($0) }) { addMenuItem(title: Strings.sendToPC, contextAction: .sendToPC) }
     if !selectedFileURLs.isEmpty { addMenuItem(title: Strings.showInFinder, contextAction: .showInFinder) }
     // Allow Quick Look for files and link URLs
     if !selectedFileURLs.isEmpty || !selectedLinkURLs.isEmpty {
@@ -440,6 +447,35 @@ private final class MenuActionTarget: NSObject {
         case .remove?:
             let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
             for it in selected { ShelfActionService.remove(it) }
+
+        case .saveTo?:
+            let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
+            let chosen = selected.filter { $0.fileURL.map(PCInbox.contains) ?? false }
+            guard !chosen.isEmpty else { break }
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = String(localized: "Save Here")
+            panel.message = String(localized: "Choose where to save \(chosen.count == 1 ? chosen[0].displayName : String(localized: "these files"))")
+            guard panel.runModal() == .OK, let folder = panel.url else { break }
+            for item in chosen {
+                guard let source = item.fileURL else { continue }
+                let name = PCFile.uniqueName(source.lastPathComponent) { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+                do {
+                    try FileManager.default.moveItem(at: source, to: folder.appendingPathComponent(name))
+                    PCInbox.discard(source)   // the now-empty folder it arrived in
+                    ShelfStateViewModel.shared.remove(item)
+                } catch {
+                    Log.shelf.error("Couldn't save \(source.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+
+        case .sendToPC?:
+            let selected = ShelfSelectionModel.shared.selectedItems(in: ShelfStateViewModel.shared.items)
+            let urls = selected.compactMap { $0.fileURL }
+            Task { _ = await urls.accessSecurityScopedResources { PCFileTransfer.shared.send(urls: $0) } }
 
         case .removeBackground?:
             handleRemoveBackground()

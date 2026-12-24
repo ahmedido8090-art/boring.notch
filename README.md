@@ -150,6 +150,10 @@ Settings → My PC pairs the Mac with a small Windows companion (`companion/wind
 - control each other with mouse and keyboard (Ctrl on the PC is Cmd on the Mac);
 - share copied text, and lock, sleep, restart or shut down the other machine.
 
+Files from the PC land on the notch's shelf, not in Downloads: drag one out to put it where you want, or choose **Save to…** from its menu; a file you never keep is deleted after a week. The shelf tab has a **Send to PC** drop zone, and shelf items have **Send to PC** in their menu.
+
+The Mac app carries the companion's files and updates the PC's copy over the link whenever it is behind (Settings → My PC → "Keep the PC's companion up to date", or **Update now**). The PC checks every file (own module names only, size limits, hash, must compile), installs them with `bn_watchdog.py`, and goes back to the old version by itself if the new one doesn't start. `bn_watchdog.py` is the one file an update never replaces, so it is copied by hand once. The PC can turn updates off in its companion window.
+
 Everything travels over TLS on port 48800; the Mac pins the PC's certificate when you pair with a six-digit code shown by the companion, then proves itself with a token kept in the Keychain. Pause sharing, control and clipboard each have a switch. The companion needs ffmpeg (with NVENC) and Python on the PC; see `companion/windows/README.md`.
 
 - Control is on by default once paired, so only pair machines you trust and keep them on a network you trust.

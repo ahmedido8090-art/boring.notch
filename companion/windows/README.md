@@ -11,4 +11,7 @@ The PC side of Settings → My PC. A tray icon and an encrypted server; nothing 
 ## Pair
 Tray icon → **Pair a new Mac…** shows a six-digit code for two minutes. Type it into Boring Notch → Settings → My PC. Five wrong codes lock pairing for five minutes. **Remove all paired Macs** forgets every pairing.
 
+## Updates
+The Mac app carries these files and sends them over the link when the PC's copy differs (`bn_update.py` checks and stages them, `bn_watchdog.py` installs them and rolls back if the new companion doesn't report ready). `bn_watchdog.py` is never replaced by an update: copy it by hand when it changes. Turn updates off in the companion window → Settings.
+
 `deploy.sh` copies the files over SSH and restarts the companion during development.

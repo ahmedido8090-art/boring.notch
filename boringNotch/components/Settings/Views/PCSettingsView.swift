@@ -19,12 +19,18 @@ struct PCSettingsView: View {
     @Default(.pcLinkSoundCushionMs) private var cushion
     @Default(.pcLinkQuality) private var quality
     @Default(.pcLinkAllowFiles) private var allowFiles
+    @Default(.pcLinkAutoUpdate) private var autoUpdate
     @State private var confirming: PCPower.Action?
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
     @State private var pairing = false
     @State private var message: String?
     @State private var paired = PCLinkCredentials.load() != nil
+
+    private var updateSummary: String {
+        guard let pc = status.pcBuild else { return String(localized: "The PC's companion has no version yet") }
+        return pc == status.bundledBuild ? String(localized: "The PC runs the newest companion (\(pc))") : String(localized: "The PC runs \(pc); this Mac carries \(status.bundledBuild ?? "none")")
+    }
 
     var body: some View {
         Form {
@@ -79,7 +85,13 @@ struct PCSettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         HelpText(LocalizedStringKey(quality.detail + ". Changing it restarts the picture for a moment."))
-                        Toggle("Let the PC put files in Downloads", isOn: $allowFiles)
+                        Toggle("Let the PC send files to my shelf", isOn: $allowFiles)
+                        HelpText("Files from the PC wait on the notch's shelf. Nothing is saved until you drag it out or choose Save to…")
+                        Toggle("Keep the PC's companion up to date", isOn: $autoUpdate)
+                        HStack {
+                            Button("Update now") { PCUpdater.shared.updateNow() }.disabled(status.state != .connected)
+                            Text(status.updateText ?? updateSummary).font(.caption).foregroundStyle(.secondary)
+                        }
                         HStack {
                             Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             Button("Send files to the PC…") { PCFileTransfer.chooseAndSend() }
