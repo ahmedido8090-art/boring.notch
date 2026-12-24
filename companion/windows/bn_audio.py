@@ -116,6 +116,9 @@ class AudioPlayer:
         self.chunks.put(None)
 
     def on_audio(self, session, payload):
+        self.received = getattr(self, "received", 0) + 1
+        if self.received % 250 == 1:
+            log.info("Mac sound: %d chunks received, playing=%s", self.received, self.running)
         if not self.running:
             return
         chunk = unpack(payload)
