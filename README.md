@@ -138,6 +138,20 @@ The Watch app is the `BoringNotchWatch` target. Turn on **Settings → Extras �
 
 It talks to the Mac over plain HTTP on the local network, because watchOS does not allow Bonjour or raw sockets for this kind of app. The Mac answers only requests that carry the pairing code, and five wrong codes lock pairing for five minutes. Only what's playing and those three controls are exposed.
 
+### My PC (Windows companion)
+
+Settings → My PC pairs the Mac with a small Windows companion (`companion/windows`, Python) over your local network. Once paired:
+
+- see each other's screen in a window (H.264, hardware encoded; around 60 fps), with the other machine's sound;
+- control each other with mouse and keyboard (Ctrl on the PC is Cmd on the Mac);
+- share copied text, and lock, sleep, restart or shut down the other machine.
+
+Everything travels over TLS on port 48800; the Mac pins the PC's certificate when you pair with a six-digit code shown by the companion, then proves itself with a token kept in the Keychain. Pause sharing, control and clipboard each have a switch. The companion needs ffmpeg (with NVENC) and Python on the PC; see `companion/windows/README.md`.
+
+- Control is on by default once paired, so only pair machines you trust and keep them on a network you trust.
+- A sleeping or powered-off PC can't be woken (no Wake-on-LAN).
+- Over Wi-Fi the sound is held back about 110 ms (and the picture by the same amount) so it stays smooth; the "Smooth sound" slider changes that.
+
 ## 📋 Roadmap
 - [x] Playback live activity 🎧
 - [x] Calendar integration 📆

@@ -11,6 +11,8 @@ Each release has a heading `## <version>` followed by bullet points. Release not
 - Five new visualizer styles (radial fan, mirror, oscilloscope, sparks, LED stack), all available to auto style, and a cross-fade between tracks.
 - Video and podcast awareness: skip buttons, time left and when it ends.
 - Offline lyrics: download lyrics for your Apple Music library ahead of time.
+- My PC: pair with a Windows companion to see and control each other's screens (with sound), share copied text, and lock, sleep, restart or shut down the other machine.
+- Walk-away dimming now uses the camera and a screen layer, and auto style weighs tempo and cover art and remembers each song.
 - Clipboard action chips (call, map, track a parcel, add to Calendar), image compress and strip-metadata, Quick Look on downloads, open the shelf by dragging.
 - Low Power Mode toggle in the battery menu, night dimming, and a screen that dims when the camera sees you've walked away and brightens as you return.
 - Eye-break and posture reminders, QR code maker and reader, send a message to your own iPhone, and an Apple Watch remote for what's playing.
