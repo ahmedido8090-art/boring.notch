@@ -599,7 +599,8 @@ final class WatchProtocolTests: XCTestCase {
         XCTAssertEqual(route("POST", "/tasks/add?title=%20%20"), .unknown, "blank text is refused")
         XCTAssertEqual(route("POST", "/clipboard"), .unknown, "missing text is refused")
         XCTAssertEqual(route("POST", "/clipboard?text=" + String(repeating: "a", count: WatchProtocol.maxTextLength + 1)), .unknown, "oversized text is refused, not cut")
-        XCTAssertEqual(route("GET", "/clipboard?text=hello"), .unknown, "changes must be POST")
+        XCTAssertEqual(route("GET", "/tasks/add?title=hello"), .unknown, "changes must be POST")
+        XCTAssertEqual(route("GET", "/clipboard?text=hello"), .clips, "a GET only ever lists; it never writes the text")
     }
 
     func testResponsesCarryTheirLength() throws {
@@ -688,5 +689,41 @@ final class TabBarFitTests: XCTestCase {
         let width = host.fittingSize.width
         XCTAssertLessThan(width, 215, "tab bar is \(width) pt wide")
         XCTAssertEqual(tabs.last?.label, "Tools")
+    }
+}
+
+// MARK: Watch clicker, screen, clipboard
+
+final class WatchControlsTests: XCTestCase {
+    func testOnlyAFixedListOfKeyActionsExists() {
+        XCTAssertEqual(Set(WatchKeyAction.allCases.map(\.rawValue)), ["slideNext", "slidePrevious", "lockScreen", "sleepDisplay"])
+        XCTAssertNil(WatchKeyAction(rawValue: "typeText"), "anything outside the list is refused")
+        XCTAssertEqual(WatchKeyAction.slideNext.keyCode, 124)
+        XCTAssertEqual(WatchKeyAction.slidePrevious.keyCode, 123)
+        XCTAssertEqual(WatchKeyAction.lockScreen.keyCode, 12)
+        XCTAssertTrue(WatchKeyAction.lockScreen.usesControlAndCommand)
+        XCTAssertFalse(WatchKeyAction.slideNext.usesControlAndCommand)
+        XCTAssertNil(WatchKeyAction.sleepDisplay.keyCode, "sleeping the display is not a key press")
+    }
+
+    func testNewRoutesAndTheirMethods() {
+        func route(_ method: String, _ path: String) -> WatchProtocol.Route { WatchProtocol.route(.init(method: method, path: path, code: nil)) }
+        XCTAssertEqual(route("GET", "/clipboard"), .clips)
+        XCTAssertEqual(route("POST", "/clicker/next"), .slide(next: true))
+        XCTAssertEqual(route("POST", "/clicker/previous"), .slide(next: false))
+        XCTAssertEqual(route("POST", "/screen/lock"), .screen(lock: true))
+        XCTAssertEqual(route("POST", "/screen/sleep"), .screen(lock: false))
+        XCTAssertEqual(route("GET", "/screen/lock"), .unknown, "locking can't be triggered by a plain GET")
+        XCTAssertEqual(route("GET", "/clicker/next"), .unknown)
+        XCTAssertEqual(route("POST", "/screen/unlock"), .unknown)
+    }
+
+    func testNowPlayingStillDecodesWithoutTheNewFields() throws {
+        let old = Data(#"{"title":"T","artist":"A","isPlaying":true,"elapsed":1,"duration":2}"#.utf8)
+        let state = try JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: old)
+        XCTAssertNil(state.lyric)
+        XCTAssertNil(state.color)
+        let full = WatchProtocol.NowPlaying(title: "T", artist: "A", isPlaying: true, elapsed: 1, duration: 2, lyric: "la la", color: [0.1, 0.2, 0.3])
+        XCTAssertEqual(try JSONDecoder().decode(WatchProtocol.NowPlaying.self, from: JSONEncoder().encode(full)), full)
     }
 }

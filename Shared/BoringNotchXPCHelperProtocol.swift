@@ -83,6 +83,8 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func bluetoothBattery(forDeviceNamed name: String, with reply: @escaping ([String: NSNumber]?) -> Void)
     /// Turns Low Power Mode on or off (macOS asks for an administrator). Reply: (done, AppleScript error number or 0, message).
     func setLowPowerMode(_ enabled: Bool, prompt: String, with reply: @escaping (Bool, Int, String?) -> Void)
+    /// One of `WatchKeyAction`'s raw values: a slide key, lock the screen, or sleep the display. Reply: done.
+    func performWatchAction(_ action: String, with reply: @escaping (Bool) -> Void)
     /// Sends an iMessage through the Messages app. Reply: (sent, error message).
     func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void)
 }

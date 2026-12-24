@@ -350,6 +350,28 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         Self.runAppleScript(HelperScripts.lowPowerMode(enable: enabled, prompt: prompt)) { ok, number, message in reply(ok, number, message) }
     }
 
+    @objc func performWatchAction(_ action: String, with reply: @escaping (Bool) -> Void) {
+        guard let action = WatchKeyAction(rawValue: action) else { return reply(false) }
+        if action == .sleepDisplay {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+                process.arguments = ["displaysleepnow"]
+                do { try process.run(); process.waitUntilExit(); reply(process.terminationStatus == 0) } catch { reply(false) }
+            }
+            return
+        }
+        // Posting key events needs Accessibility; without it nothing happens, so say so.
+        guard AXIsProcessTrusted(), let code = action.keyCode, let source = CGEventSource(stateID: .hidSystemState) else { return reply(false) }
+        let flags: CGEventFlags = action.usesControlAndCommand ? [.maskControl, .maskCommand] : []
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+        }
+        reply(true)
+    }
+
     @objc func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void) {
         guard HelperScripts.isValidRecipient(recipient), !text.isEmpty, text.count <= 4000 else { return reply(false, "Invalid message or recipient") }
         Self.runAppleScript(HelperScripts.sendMessage(text, to: recipient)) { ok, _, message in reply(ok, message) }

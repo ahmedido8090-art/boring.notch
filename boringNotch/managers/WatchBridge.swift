@@ -107,7 +107,7 @@ final class WatchBridge: ObservableObject {
                 if let data { buffer.append(data) }
                 switch WatchProtocol.parse(buffer) {
                 case .request(let request):
-                    self.finish(connection, self.respond(to: request))
+                    self.finish(connection, await self.respond(to: request))
                 case .invalid:
                     self.finish(connection, WatchProtocol.response(status: 400))
                 case .incomplete:
@@ -121,7 +121,22 @@ final class WatchBridge: ObservableObject {
         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
     }
 
-    private func respond(to request: WatchProtocol.Request) -> Data {
+    /// Slide keys, locking and volume need "Let the watch control this Mac"; the clipboard needs its own switch.
+    private func allowed(_ route: WatchProtocol.Route) -> Bool {
+        switch route {
+        case .slide, .screen, .setVolume: Defaults[.watchAllowControl]
+        case .clips: Defaults[.watchShareClipboard]
+        default: true
+        }
+    }
+
+    /// 204 when the helper did it, 503 when it couldn't (usually Accessibility isn't allowed for it).
+    private func helperResponse(_ action: WatchKeyAction) async -> Data {
+        let done = await XPCHelperClient.shared.performWatchAction(action)
+        return WatchProtocol.response(status: done ? 204 : 503)
+    }
+
+    private func respond(to request: WatchProtocol.Request) async -> Data {
         let route = WatchProtocol.route(request)
         guard route != .unknown else { return WatchProtocol.response(status: 404) }
         switch gate.check(request.code ?? "") {
@@ -129,6 +144,7 @@ final class WatchBridge: ObservableObject {
         case .lockedOut: return WatchProtocol.response(status: 429)
         case .accepted: break
         }
+        guard allowed(route) else { return WatchProtocol.response(status: 403) }
         lastSeen = Date()
         switch route {
         case .state:
@@ -162,8 +178,14 @@ final class WatchBridge: ObservableObject {
             NotchBannerCenter.shared.submit(NotchBanner(id: "watch-message", content: .custom(banner), priority: .normal, duration: 8, requeueIfPreempted: false))
             return WatchProtocol.response(status: 204)
         case .setVolume(let level):
-            MusicManager.shared.setVolume(to: level)
+            VolumeManager.shared.setAbsolute(Float32(level))
             return WatchProtocol.response(status: 204)
+        case .clips:
+            return json(clips())
+        case .slide(let next):
+            return await helperResponse(next ? .slideNext : .slidePrevious)
+        case .screen(let lock):
+            return await helperResponse(lock ? .lockScreen : .sleepDisplay)
         case .unknown:
             return WatchProtocol.response(status: 404)
         }
@@ -177,17 +199,35 @@ final class WatchBridge: ObservableObject {
         let battery = BatteryStatusViewModel.shared
         let hasBattery = battery.levelBattery > 0
         return .init(batteryPercent: hasBattery ? Int(battery.levelBattery.rounded()) : nil, isCharging: battery.isCharging,
-                     volume: MusicManager.shared.volumeControlSupported ? MusicManager.shared.volume : nil,
+                     volume: VolumeManager.shared.hasVolumeControl && Defaults[.watchAllowControl] ? Double(VolumeManager.shared.rawVolume) : nil,
                      tasksOpen: TaskManager.shared.openToday.count)
     }
 
     private func currentState() -> WatchProtocol.NowPlaying {
         let music = MusicManager.shared
+        let lyric = music.isPlaying ? GapLyric.current(at: Date(), musicManager: music, lyrics: LyricsService.shared)?.text : nil
+        var color: [Double]?
+        if !music.songTitle.isEmpty, let c = (music.vibrantColor ?? music.avgColor).usingColorSpace(.sRGB) {
+            color = [Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)]
+        }
         return .init(title: music.songTitle, artist: music.artistName, isPlaying: music.isPlaying,
-                     elapsed: music.estimatedPlaybackPosition(), duration: music.songDuration)
+                     elapsed: music.estimatedPlaybackPosition(), duration: music.songDuration, lyric: lyric, color: color)
+    }
+
+    /// The latest few copied texts. Images and files are left out, and so is anything long.
+    private func clips() -> [WatchProtocol.WatchClip] {
+        ClipboardHistory.shared.entries.compactMap { entry -> WatchProtocol.WatchClip? in
+            guard let text = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return .init(id: entry.id.uuidString, text: String(text.prefix(WatchProtocol.maxClipLength)))
+        }
+        .prefix(WatchProtocol.maxClips).map { $0 }
     }
 }
 
 extension Defaults.Keys {
     static let watchPairingCode = Key<String>("watchPairingCode", default: "")
+    /// Let the watch press slide keys, change the volume, and lock or sleep the screen.
+    static let watchAllowControl = Key<Bool>("watchAllowControl", default: true)
+    /// Let the watch read the last few copied texts. Off until asked for: the link is not encrypted.
+    static let watchShareClipboard = Key<Bool>("watchShareClipboard", default: false)
 }

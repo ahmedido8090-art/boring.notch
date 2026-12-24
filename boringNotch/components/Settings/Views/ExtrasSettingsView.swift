@@ -232,6 +232,8 @@ private struct MessageSection: View {
 private struct WatchSection: View {
     @Default(.featureFlagOverrides) private var overrides
     @Default(.watchPairingCode) private var code
+    @Default(.watchAllowControl) private var allowControl
+    @Default(.watchShareClipboard) private var shareClipboard
     @ObservedObject private var bridge = WatchBridge.shared
 
     private var enabled: Bool { FeatureFlag.watchBridge.isEnabled(overrides: overrides) }
@@ -250,6 +252,12 @@ private struct WatchSection: View {
                     Text("Mac address")
                     Spacer()
                     Text(bridge.address).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
+                Toggle(isOn: $allowControl) {
+                    SettingLabel("Let the watch control this Mac", info: "Slide next/previous keys, the volume, and locking or sleeping the screen. Nothing else: it can't type or click. Locking needs the helper to have Accessibility permission (see Diagnostics).")
+                }
+                Toggle(isOn: $shareClipboard) {
+                    SettingLabel("Show my clipboard on the watch", info: "Sends your last five copied texts to the watch. The link between the Mac and the watch is not encrypted, so only turn this on at home or on a network you trust.")
                 }
                 HStack {
                     Text("Status").foregroundStyle(.secondary)

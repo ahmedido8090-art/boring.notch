@@ -10,6 +10,24 @@
 
 import Foundation
 
+/// The only key presses and screen actions the helper will perform for the Watch. A fixed list, so nothing a
+/// remote sends can type arbitrary keys.
+enum WatchKeyAction: String, CaseIterable {
+    case slideNext, slidePrevious, lockScreen, sleepDisplay
+
+    /// Virtual key code, or nil for actions that aren't a key press.
+    var keyCode: UInt16? {
+        switch self {
+        case .slideNext: 124      // right arrow
+        case .slidePrevious: 123  // left arrow
+        case .lockScreen: 12      // Q, with control and command
+        case .sleepDisplay: nil
+        }
+    }
+
+    var usesControlAndCommand: Bool { self == .lockScreen }
+}
+
 enum HelperScripts {
     /// A string as an AppleScript literal, quotes included.
     static func quote(_ text: String) -> String {

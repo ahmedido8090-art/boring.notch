@@ -471,6 +471,17 @@ extension XPCHelperClient {
         }
     }
 
+    nonisolated func performWatchAction(_ action: WatchKeyAction) async -> Bool {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.performWatchAction(action.rawValue) { continuation.resume(returning: $0) }
+            }
+        } catch {
+            return false
+        }
+    }
+
     nonisolated func sendMessage(_ text: String, to recipient: String) async -> (sent: Bool, error: String?) {
         do {
             let service = await MainActor.run { ensureRemoteService() }

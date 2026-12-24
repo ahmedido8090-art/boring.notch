@@ -35,7 +35,9 @@ struct ContentView: View {
             // Swipe up and down between the pages.
             TabView {
                 NowPlayingView()
+                ClickerPage()
                 TasksPage()
+                ClipboardPage()
                 SendPage()
                 MacPage()
             }
@@ -44,40 +46,125 @@ struct ContentView: View {
     }
 }
 
+/// The cover's colour, lifted if it is too dark to read as a colour on black.
+func coverColor(_ rgb: [Double]?) -> Color? {
+    guard let rgb, rgb.count == 3 else { return nil }
+    let peak = max(rgb[0], rgb[1], rgb[2], 0.001)
+    let lift = peak < 0.55 ? 0.55 / peak : 1
+    return Color(red: min(1, rgb[0] * lift), green: min(1, rgb[1] * lift), blue: min(1, rgb[2] * lift))
+}
+
 struct NowPlayingView: View {
     @EnvironmentObject private var client: MacClient
 
     var body: some View {
         let state = client.nowPlaying
-        VStack(spacing: 6) {
+        let tint = coverColor(state.color) ?? .pink
+        VStack(spacing: 5) {
             if state.title.isEmpty {
                 Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.secondary)
                 Text("Nothing playing").font(.footnote)
             } else {
                 Text(state.title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-                Text(state.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(state.artist).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                if let lyric = state.lyric {
+                    Text(lyric)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(tint)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .id(lyric)
+                        .transition(.opacity)
+                }
                 if state.duration > 0 {
-                    ProgressView(value: min(state.elapsed, state.duration), total: state.duration).tint(.pink)
+                    ProgressView(value: min(state.elapsed, state.duration), total: state.duration).tint(tint)
                 }
             }
             HStack(spacing: 14) {
-                control("backward.fill", .previous)
-                control(state.isPlaying ? "pause.fill" : "play.fill", .togglePlay, large: true)
-                control("forward.fill", .next)
+                control("backward.fill", .previous, tint: tint)
+                control(state.isPlaying ? "pause.fill" : "play.fill", .togglePlay, tint: tint, large: true)
+                control("forward.fill", .next, tint: tint)
             }
         }
         .padding(.horizontal, 4)
+        .animation(.easeInOut(duration: 0.3), value: state.lyric)
+        // The page takes the cover's colour: a wash from the top fading to black.
+        .containerBackground(for: .tabView) {
+            LinearGradient(colors: [tint.opacity(0.55), tint.opacity(0.18), .black], startPoint: .top, endPoint: .bottom)
+        }
     }
 
-    private func control(_ symbol: String, _ command: WatchProtocol.Command, large: Bool = false) -> some View {
+    private func control(_ symbol: String, _ command: WatchProtocol.Command, tint: Color, large: Bool = false) -> some View {
         Button { client.send(command) } label: {
-            Image(systemName: symbol).font(large ? .title2 : .body)
+            Image(systemName: symbol).font(large ? .title2 : .body).foregroundStyle(large ? tint : .white)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(command.rawValue)
     }
 }
 
+// MARK: Clicker
+
+struct ClickerPage: View {
+    @EnvironmentObject private var client: MacClient
+    @State private var crown = 0.0
+    @State private var lastDetent = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Slides").font(.headline)
+            HStack(spacing: 10) {
+                Button { client.slide(next: false) } label: { Image(systemName: "chevron.left").font(.title3).frame(maxWidth: .infinity) }
+                Button { client.slide(next: true) } label: { Image(systemName: "chevron.right").font(.title3).frame(maxWidth: .infinity) }
+                    .tint(.blue)
+            }
+            .frame(height: 52)
+            Text("Or turn the Digital Crown").font(.system(size: 10)).foregroundStyle(.secondary)
+            if let toast = client.toast { Text(toast).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
+        }
+        .focusable()
+        // One notch of the Crown is one slide, so a fast spin can't skip through the whole deck by accident.
+        .digitalCrownRotation($crown, from: -1000, through: 1000, by: 1, sensitivity: .low, isContinuous: true, isHapticFeedbackEnabled: true)
+        .onChange(of: crown) { _, value in
+            let detent = Int(value.rounded())
+            guard detent != lastDetent else { return }
+            client.slide(next: detent > lastDetent)
+            lastDetent = detent
+        }
+    }
+}
+
+// MARK: Clipboard
+
+struct ClipboardPage: View {
+    @EnvironmentObject private var client: MacClient
+    @State private var open: String?
+
+    var body: some View {
+        List {
+            if client.clipboardOff {
+                Text("Turn on \"Show my clipboard on the watch\" in Boring Notch → Settings → Extras.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if client.clips.isEmpty {
+                Text("Nothing copied yet").foregroundStyle(.secondary)
+            }
+            ForEach(client.clips) { clip in
+                Button { open = open == clip.id ? nil : clip.id } label: {
+                    Text(clip.text).font(.caption).lineLimit(open == clip.id ? nil : 2).multilineTextAlignment(.leading)
+                }
+            }
+        }
+        .navigationTitle("Clipboard")
+        // Only asks the Mac while this page is on screen.
+        .task {
+            while !Task.isCancelled {
+                await client.refreshClips()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+}
 
 // MARK: Tasks
 
@@ -164,8 +251,13 @@ struct MacPage: View {
             if client.status.volume != nil {
                 Label("\(Int(volume * 100))%", systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.footnote)
-                Text("Turn the Digital Crown for volume").font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Digital Crown: Mac volume").font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
+            HStack(spacing: 8) {
+                Button { client.screen(lock: true) } label: { Image(systemName: "lock.fill") }
+                Button { client.screen(lock: false) } label: { Image(systemName: "moon.fill") }
+            }
+            if let toast = client.toast { Text(toast).font(.system(size: 10)).foregroundStyle(.orange).multilineTextAlignment(.center) }
         }
         .focusable(client.status.volume != nil)
         .digitalCrownRotation($volume, from: 0, through: 1, by: 0.05, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)

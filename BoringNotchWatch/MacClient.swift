@@ -21,6 +21,9 @@ final class MacClient: ObservableObject {
     @Published private(set) var nowPlaying = WatchProtocol.NowPlaying.idle
     @Published private(set) var tasks: [WatchProtocol.WatchTask] = []
     @Published private(set) var status = WatchProtocol.MacStatus.unknown
+    @Published private(set) var clips: [WatchProtocol.WatchClip] = []
+    /// Set when the Mac says the clipboard isn't shared (or the controls are off), so the page can explain.
+    @Published private(set) var clipboardOff = false
     /// A short note after sending something ("Copied", "Sent"), cleared after a moment.
     @Published private(set) var toast: String?
     @AppStorage("macAddress") var address = ""
@@ -102,6 +105,35 @@ final class MacClient: ObservableObject {
         Task {
             let ok = (await request("/message", method: "POST", query: ["text": text]))?.1 == 204
             say(ok ? String(localized: "Shown on the notch") : String(localized: "Couldn't send"))
+        }
+    }
+
+    func refreshClips() async {
+        guard let (data, code) = await request("/clipboard", method: "GET") else { return }
+        clipboardOff = code == 403
+        if code == 200, let list = try? JSONDecoder().decode([WatchProtocol.WatchClip].self, from: data) { clips = list }
+    }
+
+    func slide(next: Bool) {
+        Task {
+            let code = (await request(next ? "/clicker/next" : "/clicker/previous", method: "POST"))?.1
+            if code != 204 { say(Self.reason(for: code)) }
+        }
+    }
+
+    func screen(lock: Bool) {
+        Task {
+            let code = (await request(lock ? "/screen/lock" : "/screen/sleep", method: "POST"))?.1
+            say(code == 204 ? (lock ? String(localized: "Locked") : String(localized: "Screen asleep")) : Self.reason(for: code))
+        }
+    }
+
+    private static func reason(for code: Int?) -> String {
+        switch code {
+        case 403: String(localized: "Turned off on the Mac (Settings → Extras)")
+        case 503: String(localized: "Allow Accessibility for Boring Notch's helper")
+        case nil: String(localized: "Couldn't reach the Mac")
+        default: String(localized: "Didn't work")
         }
     }
 

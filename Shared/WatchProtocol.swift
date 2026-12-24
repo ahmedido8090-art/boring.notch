@@ -23,9 +23,23 @@ enum WatchProtocol {
         var isPlaying: Bool
         var elapsed: Double
         var duration: Double
+        /// The lyric line being sung right now, when synced lyrics are available.
+        var lyric: String? = nil
+        /// The cover's main colour as red, green, blue (0...1), so the watch can match it.
+        var color: [Double]? = nil
 
         static let idle = NowPlaying(title: "", artist: "", isPlaying: false, elapsed: 0, duration: 0)
     }
+
+    /// One recent clipboard text.
+    struct WatchClip: Codable, Equatable, Identifiable {
+        var id: String
+        var text: String
+    }
+
+    /// How many clipboard items the watch gets, and how much of each.
+    static let maxClips = 5
+    static let maxClipLength = 300
 
     /// One of today's tasks in the notch.
     struct WatchTask: Codable, Equatable, Identifiable {
@@ -67,6 +81,9 @@ enum WatchProtocol {
         case state
         case status
         case tasks
+        case clips
+        case slide(next: Bool)
+        case screen(lock: Bool)
         case command(Command)
         case toggleTask(id: String)
         case addTask(title: String)
@@ -111,6 +128,7 @@ enum WatchProtocol {
             case "/state": return .state
             case "/status": return .status
             case "/tasks": return .tasks
+            case "/clipboard": return .clips
             default: return .unknown
             }
         }
@@ -119,6 +137,10 @@ enum WatchProtocol {
             return .command(command)
         }
         switch path {
+        case "/clicker/next": return .slide(next: true)
+        case "/clicker/previous": return .slide(next: false)
+        case "/screen/lock": return .screen(lock: true)
+        case "/screen/sleep": return .screen(lock: false)
         case "/tasks/toggle": if let id = value("id"), !id.isEmpty, id.count <= 64 { return .toggleTask(id: id) }
         case "/tasks/add": if let title = text("title") { return .addTask(title: title) }
         case "/clipboard": if let t = text("text") { return .copyText(t) }
@@ -130,7 +152,7 @@ enum WatchProtocol {
     }
 
     static func response(status: Int, body: Data = Data()) -> Data {
-        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][status] ?? "Error"
+        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 500: "Server Error", 503: "Service Unavailable"][status] ?? "Error"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
         if !body.isEmpty { head += "Content-Type: application/json\r\n" }
         head += "\r\n"
