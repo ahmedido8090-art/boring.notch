@@ -87,11 +87,12 @@ enum Diagnostics {
         items.append(.init(id: "camera", title: String(localized: "Camera"), usedBy: String(localized: "The mirror"),
                            status: status(granted: camera == .authorized, needed: Defaults[.showMirror]), fix: pane("Privacy_Camera")))
 
-        let bluetooth = Defaults[.proximityDeviceAddress].isEmpty || FeatureFlag.proximity.isEnabled == false
-        items.append(.init(id: "proximity", title: String(localized: "Proximity device"), usedBy: String(localized: "Dimming the screen when you walk away"),
-                           status: bluetooth ? .ok : (ProximityGuard.shared.deviceConnected ? .ok : .needsAction),
-                           detail: bluetooth ? String(localized: "Not in use.") : (ProximityGuard.shared.deviceConnected ? nil : String(localized: "The chosen device isn't connected.")),
-                           fix: pane("Privacy_Bluetooth")))
+        let dimmingOff = FeatureFlag.proximity.isEnabled == false
+        let cameraOK = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+        items.append(.init(id: "proximity", title: String(localized: "Camera"), usedBy: String(localized: "Dimming the screen when you walk away"),
+                           status: dimmingOff || cameraOK ? .ok : .needsAction,
+                           detail: dimmingOff ? String(localized: "Not in use.") : (cameraOK ? nil : String(localized: "Camera access is needed to see whether you are at the Mac.")),
+                           fix: pane("Privacy_Camera")))
         return items
     }
 

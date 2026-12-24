@@ -12,7 +12,7 @@ Each release has a heading `## <version>` followed by bullet points. Release not
 - Video and podcast awareness: skip buttons, time left and when it ends.
 - Offline lyrics: download lyrics for your Apple Music library ahead of time.
 - Clipboard action chips (call, map, track a parcel, add to Calendar), image compress and strip-metadata, Quick Look on downloads, open the shelf by dragging.
-- Low Power Mode toggle in the battery menu, night dimming, and a screen that dims as a Bluetooth device you carry (like AirPods) moves away and brightens as it returns.
+- Low Power Mode toggle in the battery menu, night dimming, and a screen that dims when the camera sees you've walked away and brightens as you return.
 - Eye-break and posture reminders, QR code maker and reader, send a message to your own iPhone, and an Apple Watch remote for what's playing.
 - Activity priority and queue, feature switches with a short recommended set, settings migration, reset confirmations, and a Diagnostics page.
 

@@ -2,277 +2,320 @@
 //  ProximityGuard.swift
 //  boringNotch
 //
-//  Dims the screen as you walk away from the Mac and brings it back as you return.
-//  "Away" is measured with a Bluetooth device you carry, such as AirPods or a headset:
-//  the weaker its signal, the dimmer the screen; a device that disconnects counts as far.
-//  Touching the keyboard or mouse always brings full brightness back at once.
+//  Walk-away dimming. When you haven't touched the Mac for a little while, the built-in camera
+//  (at about two pictures a second, never stored) checks whether you are there and how far:
+//  a smaller face dims the screen more, no face at all dims it fully after a delay, and as you come
+//  back closer it brightens again. Touching the keyboard or mouse restores everything at once and
+//  turns the camera off.
 //
-//  This works for devices that stay connected to the Mac over classic Bluetooth. An
-//  iPhone or Apple Watch usually does not, and macOS gives apps no public way to
-//  measure their distance, so they can't be used here.
+//  It never changes the display's brightness setting. The dimming is a black layer over the
+//  screen, so the Mac's own automatic brightness keeps working untouched, and if the app quits
+//  the layer simply disappears.
 //
 
 import AppKit
+import AVFoundation
 import Combine
+import CoreMedia
 import Defaults
 import Foundation
-import IOBluetooth
+import Vision
 
-/// Decides present/away from readings, with a delay each way so a brief dip doesn't flicker. Pure.
-struct ProximityTracker {
-    enum State: Equatable { case present, away }
-
-    var awayAfter: TimeInterval = 20
-    var backAfter: TimeInterval = 3
-    var weakBelow: Int = -80
-    var strongAbove: Int = -72
-
-    private(set) var state: State = .present
-    private var candidate: State?
-    private var since: TimeInterval = 0
-
-    /// `rssi` is nil when it can't be read; a disconnected device counts as away.
-    mutating func update(connected: Bool, rssi: Int?, now: TimeInterval) -> State {
-        let reading: State
-        if !connected {
-            reading = .away
-        } else if let rssi {
-            // Between the two thresholds, keep whatever we had: that is the hysteresis.
-            reading = rssi <= weakBelow ? .away : (rssi >= strongAbove ? .present : state)
-        } else {
-            reading = .present
-        }
-        if reading == state {
-            candidate = nil
-        } else {
-            if candidate != reading { candidate = reading; since = now }
-            let needed = reading == .away ? awayAfter : backAfter
-            if now - since >= needed { state = reading; candidate = nil }
-        }
-        return state
-    }
-
-    mutating func reset() { state = .present; candidate = nil }
-}
-
-/// Turns a signal reading into how bright the screen should be (a fraction of its normal level). Pure.
-enum ProximityDimming {
-    /// Smooths the noisy signal so one bad reading can't flicker the screen.
-    static func smooth(previous: Double?, reading: Int?) -> Double? {
+/// Turns what the camera saw into how bright the screen should be. Pure.
+enum PresenceDimming {
+    /// Smooths the face size so one noisy picture can't flicker the screen.
+    static func smooth(previous: Double?, reading: Double?) -> Double? {
         guard let reading else { return previous }
-        guard let previous else { return Double(reading) }
-        return previous + (Double(reading) - previous) * 0.3
+        guard let previous else { return reading }
+        return previous + (reading - previous) * 0.35
     }
 
-    /// 1 = full brightness, `floor` = as dim as it gets. A strong signal is full; a weak one is `floor`, with a
-    /// straight ramp between. Disconnected counts as far, but only after `awayAfter` seconds so a reconnect blip is ignored.
-    static func factor(smoothedRSSI: Double?, connected: Bool, disconnectedFor: TimeInterval, awayAfter: TimeInterval,
-                       weak: Int, strong: Int, floor: Double) -> Double {
-        let floor = min(1, max(0.05, floor))
-        guard connected else { return disconnectedFor >= awayAfter ? floor : 1 }
-        guard let smoothedRSSI, strong > weak else { return 1 }
-        let t = min(1, max(0, (smoothedRSSI - Double(weak)) / Double(strong - weak)))
+    /// 1 = full brightness, `floor` = as dim as it gets.
+    /// - `faceWidth`: the face's width as a fraction of the picture, nil when no face is seen.
+    /// - `near`: the face width when sitting at the Mac. At 75% of that or more the screen is full; at 35% or less it is `floor`.
+    /// - With no face the previous level is held for `awayAfter` seconds (looking down or turning to talk
+    ///   doesn't dim), then it goes to `floor`.
+    static func factor(faceWidth: Double?, noFaceFor: TimeInterval, near: Double, awayAfter: TimeInterval, floor: Double, previous: Double) -> Double {
+        let floor = min(0.9, max(0.05, floor))
+        guard let faceWidth, near > 0 else { return noFaceFor >= awayAfter ? floor : previous }
+        let ratio = faceWidth / near
+        let t = min(1, max(0, (ratio - 0.35) / (0.75 - 0.35)))
         return floor + (1 - floor) * t
     }
+
+    /// How opaque the black layer is for a brightness factor.
+    static func overlayAlpha(for factor: Double) -> Double { min(0.95, max(0, 1 - factor)) }
 }
 
-/// Moves the real brightness toward `baseline × factor`, remembering what "normal" was so it can be restored. Pure.
-struct ProximityBrightness {
-    /// The brightness you had before dimming began; nil when not dimmed.
-    private(set) var baseline: Double?
-    private var lastSet: Double?
+/// Looks at the camera about twice a second and reports the largest face's width, or nil. Runs off the main thread.
+private final class FaceSampler: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let onResult: @Sendable (Double?) -> Void
+    private var lastSample = -Double.infinity
+    private let request = VNDetectFaceRectanglesRequest()
 
-    init(baseline: Double? = nil) { self.baseline = baseline }
+    init(onResult: @escaping @Sendable (Double?) -> Void) { self.onResult = onResult }
 
-    /// The brightness to set now, or nil to leave it alone. Dims gently and restores a little faster.
-    mutating func next(current: Double, factor: Double, downStep: Double = 0.02, upStep: Double = 0.05) -> Double? {
-        // Someone moved the brightness themselves: that is the new normal, so stop managing it.
-        if let lastSet, abs(current - lastSet) > 0.04 {
-            baseline = nil
-            self.lastSet = nil
-        }
-        if factor >= 0.99 {
-            guard let base = baseline else { return nil }
-            if current >= base - 0.01 {
-                baseline = nil
-                lastSet = nil
-                return base > current ? base : nil
-            }
-            let value = min(base, current + upStep)
-            lastSet = value
-            return value
-        }
-        if baseline == nil { baseline = current }
-        guard let base = baseline, base > 0.06 else { return nil }
-        let target = base * factor
-        guard abs(current - target) > 0.01 else { return nil }
-        let value = current > target ? max(target, current - downStep) : min(target, current + upStep)
-        lastSet = value
-        return value
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        guard now - lastSample >= 0.5 else { return }
+        lastSample = now
+        let handler = VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:])
+        guard (try? handler.perform([request])) != nil else { return }
+        let widest = (request.results ?? []).map { $0.boundingBox.width }.max()
+        onResult(widest.map(Double.init))
     }
-
-    /// What to set to put everything back, if anything.
-    mutating func restore() -> Double? {
-        defer { baseline = nil; lastSet = nil }
-        return baseline
-    }
-}
-
-struct PairedDevice: Identifiable, Equatable {
-    let address: String
-    let name: String
-    var id: String { address }
 }
 
 @MainActor
-final class ProximityGuard: ObservableObject {
-    static let shared = ProximityGuard()
+final class PresenceDimmer: ObservableObject {
+    static let shared = PresenceDimmer()
 
-    @Published private(set) var isAway = false
-    @Published private(set) var lastRSSI: Int?
-    @Published private(set) var deviceConnected = false
-    /// How bright the screen should be right now as a fraction of normal (1 = no dimming).
+    /// How bright the screen should be as a fraction of normal (1 = no dimming).
     @Published private(set) var dimFactor: Double = 1
+    @Published private(set) var lastFaceWidth: Double?
+    @Published private(set) var cameraRunning = false
+    @Published private(set) var cameraAuthorized = false
+    @Published private(set) var calibrating = false
+    @Published private(set) var calibrationFailed = false
+    private var calibrationEnds: Date?
+    private var calibrationSamples: [Double] = []
 
-    private var smoothedRSSI: Double?
-    private var disconnectedSince: Date?
+    /// Input idle time before the camera starts watching.
+    static let idleBeforeWatching: TimeInterval = 15
 
-    private var tracker = ProximityTracker()
     private var timer: Timer?
+    private var session: AVCaptureSession?
+    private var sampler: FaceSampler?
+    private let queue = DispatchQueue(label: "presence.camera")
+    private var smoothedWidth: Double?
+    private var noFaceSince: Date?
+    private var asleep = false
+    private var overlays: [ObjectIdentifier: NSWindow] = [:]
+    private var observers: [NSObjectProtocol] = []
 
-    private var watching = ""
+    var isEnabled: Bool { FeatureFlag.proximity.isEnabled }
 
-    /// Starts, stops or retargets the watcher to match the settings, without disturbing it if nothing changed.
+    /// Starts or stops to match the settings; cheap to call whenever settings change.
     func refresh() {
-        let wanted = FeatureFlag.proximity.isEnabled ? Defaults[.proximityDeviceAddress] : ""
-        guard wanted != watching else { return }
-        start()
-    }
-
-    func start() {
-        stop()
-        watching = FeatureFlag.proximity.isEnabled ? Defaults[.proximityDeviceAddress] : ""
-        guard !watching.isEmpty else {
-            isAway = false
-            return
-        }
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
-        }
-        poll()
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-        tracker.reset()
-        isAway = false
-        dimFactor = 1
-        smoothedRSSI = nil
-        disconnectedSince = nil
-    }
-
-    /// Takes the current signal as "close": full brightness at and above it, falling toward the dimmest level over 20 dB.
-    func calibrateNear() {
-        guard let rssi = smoothedRSSI ?? lastRSSI.map(Double.init) else { return }
-        let strong = Int(rssi.rounded()) - 3
-        Defaults[.proximityStrongRSSI] = strong
-        Defaults[.proximityWeakRSSI] = strong - 20
-    }
-
-    static func pairedDevices() -> [PairedDevice] {
-        (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).compactMap { device in
-            guard let address = device.addressString else { return nil }
-            return PairedDevice(address: address, name: device.name ?? address)
-        }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    private func poll() {
-        let address = Defaults[.proximityDeviceAddress]
-        tracker.weakBelow = Defaults[.proximityWeakRSSI]
-        tracker.strongAbove = tracker.weakBelow + 8
-        tracker.awayAfter = Defaults[.proximityAwaySeconds]
-        let device = IOBluetoothDevice(addressString: address)
-        let connected = device?.isConnected() ?? false
-        // 127 means "no reading".
-        let raw = connected ? Int(device?.rawRSSI() ?? 127) : 127
-        lastRSSI = raw == 127 ? nil : raw
-        deviceConnected = connected
-        let state = tracker.update(connected: connected, rssi: lastRSSI, now: Date().timeIntervalSinceReferenceDate)
-        let away = state == .away
-        if away != isAway { isAway = away }
-
-        smoothedRSSI = ProximityDimming.smooth(previous: smoothedRSSI, reading: lastRSSI)
-        if connected { disconnectedSince = nil } else if disconnectedSince == nil { disconnectedSince = Date() }
-        dimFactor = ProximityDimming.factor(
-            smoothedRSSI: smoothedRSSI, connected: connected, disconnectedFor: disconnectedSince.map { Date().timeIntervalSince($0) } ?? 0,
-            awayAfter: Defaults[.proximityAwaySeconds], weak: Defaults[.proximityWeakRSSI], strong: Defaults[.proximityStrongRSSI],
-            floor: Defaults[.proximityDimLevel])
-    }
-}
-
-extension Defaults.Keys {
-    static let proximityDeviceAddress = Key<String>("proximityDeviceAddress", default: "")
-    /// Signal at or below this is the dimmest the screen goes.
-    static let proximityWeakRSSI = Key<Int>("proximityWeakRSSI", default: -85)
-    /// Signal at or above this keeps full brightness.
-    static let proximityStrongRSSI = Key<Int>("proximityStrongRSSI", default: -65)
-    /// The dimmest the screen gets, as a fraction of its normal brightness.
-    static let proximityDimLevel = Key<Double>("proximityDimLevel", default: 0.25)
-    /// Normal brightness while the screen is dimmed (-1 when not), so it can be restored after a crash or quit.
-    static let proximityDimBaseline = Key<Double>("proximityDimBaseline", default: -1)
-    static let proximityAwaySeconds = Key<Double>("proximityAwaySeconds", default: 20)
-}
-
-/// Applies the dimming to the real screen. Only ever lowers brightness while you are away *and* not touching the Mac.
-@MainActor
-final class ProximityDimController {
-    static let shared = ProximityDimController()
-    private var timer: Timer?
-    private var brightness = ProximityBrightness(baseline: nil)
-    private var busy = false
-
-    /// Starts or stops with the feature, and puts brightness back if it was left dimmed by a quit or crash.
-    func refresh() {
-        let active = FeatureFlag.proximity.isEnabled && !Defaults[.proximityDeviceAddress].isEmpty
-        if active, timer == nil {
-            let saved = Defaults[.proximityDimBaseline]
-            if saved >= 0 { brightness = ProximityBrightness(baseline: saved) }
-            timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
-                Task { @MainActor in await self?.tick() }
-            }
-        } else if !active, timer != nil {
+        cameraAuthorized = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+        if isEnabled {
+            if timer == nil { start() }
+        } else if timer != nil {
             stop()
         }
     }
 
+    /// Asks macOS for camera access (only ever from the settings button).
+    func requestCameraAccess() {
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    /// Watches for a few seconds and takes your face as "sitting at the Mac".
+    func calibrateNear() {
+        guard cameraAuthorized, !calibrating else { return }
+        calibrationSamples = []
+        calibrationEnds = Date().addingTimeInterval(4)
+        calibrating = true
+        calibrationFailed = false
+    }
+
+    private func finishCalibration() {
+        calibrating = false
+        calibrationEnds = nil
+        if calibrationSamples.count >= 2 {
+            Defaults[.proximityNearFaceWidth] = calibrationSamples.reduce(0, +) / Double(calibrationSamples.count)
+        } else {
+            calibrationFailed = true
+        }
+        calibrationSamples = []
+        reset()
+    }
+
+    private func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.asleep = true; self?.reset() }
+            })
+        }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.asleep = false }
+            })
+        }
+    }
+
     func stop() {
         timer?.invalidate()
         timer = nil
-        Task { await restoreNow() }
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observers = []
+        reset()
     }
 
-    func restoreNow() async {
-        guard let value = brightness.restore() else { return }
-        Defaults[.proximityDimBaseline] = -1
-        _ = await XPCHelperClient.shared.setScreenBrightness(Float(value))
+    /// Back to full brightness with the camera off.
+    private func reset() {
+        stopCamera()
+        smoothedWidth = nil
+        noFaceSince = nil
+        lastFaceWidth = nil
+        if dimFactor != 1 { dimFactor = 1 }
+        applyOverlay(instant: true)
     }
 
-    private func tick() async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
-        // Using the keyboard or mouse means you are here, whatever the signal says.
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        let factor = idle < 8 ? 1 : ProximityGuard.shared.dimFactor
-        guard let current = await XPCHelperClient.shared.currentScreenBrightness() else { return }
-        let before = brightness.baseline
-        guard let value = brightness.next(current: Double(current), factor: factor) else {
-            if before != nil, brightness.baseline == nil { Defaults[.proximityDimBaseline] = -1 }
+    private func tick() {
+        guard isEnabled else { return }
+        if let ends = calibrationEnds {
+            if session == nil { startCamera() }
+            if Date() >= ends { finishCalibration() }
             return
         }
-        if let baseline = brightness.baseline { Defaults[.proximityDimBaseline] = baseline }
-        _ = await XPCHelperClient.shared.setScreenBrightness(Float(value))
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        guard !asleep, cameraAuthorized else {
+            if dimFactor != 1 || cameraRunning { reset() }
+            return
+        }
+        // Using the keyboard or mouse means you are here: full brightness at once, and the camera rests.
+        if idle < Self.idleBeforeWatching {
+            if dimFactor != 1 || cameraRunning { reset() }
+            return
+        }
+        // Another app (a video call, say) is using the camera: don't compete with it, and never dim during a call.
+        if let device = Self.cameraDevice(), device.isInUseByAnotherApplication {
+            if dimFactor != 1 || cameraRunning { reset() }
+            return
+        }
+        if session == nil { startCamera() }
+        let seconds = noFaceSince.map { Date().timeIntervalSince($0) } ?? 0
+        let near = Defaults[.proximityNearFaceWidth]
+        let target = PresenceDimming.factor(
+            faceWidth: smoothedWidth, noFaceFor: seconds, near: near > 0 ? near : 0.25,
+            awayAfter: Defaults[.proximityAwaySeconds], floor: Defaults[.proximityDimLevel], previous: dimFactor)
+        if abs(target - dimFactor) > 0.005 {
+            dimFactor = target
+            applyOverlay(instant: false)
+        }
     }
+
+    // MARK: Camera
+
+    private static func cameraDevice() -> AVCaptureDevice? {
+        // The Mac's own camera: not an iPhone used as a webcam, which would wake the phone.
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices.first
+    }
+
+    private func startCamera() {
+        guard let device = Self.cameraDevice(), let input = try? AVCaptureDeviceInput(device: device) else { return }
+        let session = AVCaptureSession()
+        session.sessionPreset = .low
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        let sampler = FaceSampler { [weak self] width in
+            Task { @MainActor in self?.received(width) }
+        }
+        output.setSampleBufferDelegate(sampler, queue: queue)
+        guard session.canAddInput(input), session.canAddOutput(output) else { return }
+        session.addInput(input)
+        session.addOutput(output)
+        self.session = session
+        self.sampler = sampler
+        cameraRunning = true
+        queue.async { session.startRunning() }
+    }
+
+    private func stopCamera() {
+        guard let session else { return }
+        self.session = nil
+        sampler = nil
+        cameraRunning = false
+        queue.async { session.stopRunning() }
+    }
+
+    private func received(_ width: Double?) {
+        guard session != nil else { return }
+        if calibrating {
+            if let width { calibrationSamples.append(width) }
+            return
+        }
+        if let width {
+            noFaceSince = nil
+            lastFaceWidth = width
+            smoothedWidth = PresenceDimming.smooth(previous: smoothedWidth, reading: width)
+        } else {
+            if noFaceSince == nil { noFaceSince = Date() }
+            smoothedWidth = nil
+            lastFaceWidth = nil
+        }
+    }
+
+    // MARK: Overlay
+
+    /// A black, click-through layer over each screen. It is left out of screenshots and recordings.
+    private func applyOverlay(instant: Bool) {
+        let alpha = PresenceDimming.overlayAlpha(for: dimFactor)
+        if alpha <= 0.005 {
+            for window in overlays.values {
+                if instant { window.alphaValue = 0; window.orderOut(nil) } else {
+                    NSAnimationContext.runAnimationGroup({ $0.duration = 0.8; window.animator().alphaValue = 0 }, completionHandler: {
+                        Task { @MainActor in if PresenceDimming.overlayAlpha(for: self.dimFactor) <= 0.005 { window.orderOut(nil) } }
+                    })
+                }
+            }
+            return
+        }
+        // Drop windows for screens that went away, and make one for each new screen.
+        let screens = NSScreen.screens
+        let live = Set(screens.map { ObjectIdentifier($0) })
+        for key in overlays.keys where !live.contains(key) { overlays[key]?.orderOut(nil); overlays[key] = nil }
+        for screen in screens {
+            let key = ObjectIdentifier(screen)
+            let window: NSWindow
+            if let existing = overlays[key] {
+                window = existing
+            } else {
+                window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                window.backgroundColor = .black
+                window.isOpaque = false
+                window.hasShadow = false
+                window.ignoresMouseEvents = true
+                window.level = .screenSaver
+                window.sharingType = .none
+                window.isReleasedWhenClosed = false
+                window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+                window.alphaValue = 0
+                overlays[key] = window
+            }
+            window.setFrame(screen.frame, display: false)
+            window.orderFrontRegardless()
+            if instant {
+                window.alphaValue = alpha
+            } else {
+                NSAnimationContext.runAnimationGroup { $0.duration = 0.8; window.animator().alphaValue = alpha }
+            }
+        }
+    }
+
+    /// An older version dimmed the real brightness and wrote the old value down. If it was left dimmed, put it back once.
+    static func restoreLegacyBrightness() {
+        let saved = Defaults[.proximityDimBaseline]
+        guard saved >= 0 else { return }
+        Defaults[.proximityDimBaseline] = -1
+        Task { _ = await XPCHelperClient.shared.setScreenBrightness(Float(saved)) }
+    }
+}
+
+extension Defaults.Keys {
+    /// How long, with no face in view, before the screen dims fully.
+    static let proximityAwaySeconds = Key<Double>("proximityAwaySeconds", default: 20)
+    /// The dimmest the screen gets, as a fraction of its normal brightness.
+    static let proximityDimLevel = Key<Double>("proximityDimLevel", default: 0.25)
+    /// Face width (fraction of the picture) when sitting at the Mac; 0 until calibrated.
+    static let proximityNearFaceWidth = Key<Double>("proximityNearFaceWidth", default: 0)
+    /// Only read by the one-time clean-up of the older version that changed the real brightness.
+    static let proximityDimBaseline = Key<Double>("proximityDimBaseline", default: -1)
 }

@@ -119,7 +119,7 @@ struct FeatureTourView: View {
                      tryTitle: nil, tryAction: nil, since: 4),
             TourPage(id: "extras4", symbol: "sparkles.rectangle.stack.fill", tint: .mint,
                      title: "Little extras, all optional",
-                     text: "Eye-break reminders, QR codes, a message to your own iPhone, night dimming, a screen that dims as you walk away and brightens as you return, and a Watch remote for what's playing. Diagnostics shows which permissions are missing and takes you to fix them.",
+                     text: "Eye-break reminders, QR codes, a message to your own iPhone, night dimming, a screen that dims when you walk away and brightens as you return, and a Watch remote for what's playing. Diagnostics shows which permissions are missing and takes you to fix them.",
                      tryTitle: "Try an eye break", tryAction: { EyeBreakManager.shared.preview() }, since: 4),
         ]
     }

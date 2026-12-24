@@ -67,8 +67,7 @@ struct ToolsPanelView: View {
             feature.setEnabled(true)
             WatchBridge.shared.refresh()
             EyeBreakManager.shared.refresh()
-            ProximityGuard.shared.refresh()
-            ProximityDimController.shared.refresh()
+            PresenceDimmer.shared.refresh()
             note = String(localized: "\(feature.title) is on")
             // Features that need setup open their settings instead of failing silently.
             if tool.id == "to-phone", !HelperScripts.isValidRecipient(Defaults[.selfMessageRecipient]) { return openSettings(.extras) }

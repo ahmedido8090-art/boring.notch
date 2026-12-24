@@ -111,7 +111,7 @@ enum FeatureCatalog {
               symbol: "switch.2", tab: .features, group: .system, keywords: ["flags", "opt-in", "recommended", "reset"], since: 4),
         .init(id: "accessibility", title: String(localized: "Accessibility"), summary: String(localized: "Reduce motion, reduce transparency and increase contrast, in the notch only."),
               symbol: "accessibility", tab: .accessibility, group: .system, keywords: ["motion", "transparency", "contrast", "vision"], since: 4),
-        .init(id: "extras", title: String(localized: "Extras"), summary: String(localized: "Eye breaks, QR codes, message to yourself, night mode, proximity brightness, Apple Watch."),
+        .init(id: "extras", title: String(localized: "Extras"), summary: String(localized: "Eye breaks, QR codes, message to yourself, night mode, walk-away dimming, Apple Watch."),
               symbol: "sparkles.rectangle.stack", tab: .extras, group: .productivity, keywords: ["eye", "qr", "imessage", "night", "proximity", "watch", "low power"], since: 4),
         .init(id: "diagnostics", title: String(localized: "Diagnostics"), summary: String(localized: "See which permissions and helpers are missing and jump to fix them."),
               symbol: "stethoscope", tab: .diagnostics, group: .system, keywords: ["permissions", "accessibility", "problem", "help", "report"], since: 4),

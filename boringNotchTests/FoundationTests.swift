@@ -470,28 +470,6 @@ final class SystemExtrasTests: XCTestCase {
         XCTAssertEqual(NightMode.factor(amount: 1, dimTo: 0), 0.1, accuracy: 0.0001, "never fully dark")
     }
 
-    func testProximityNeedsTimeBeforeChangingState() {
-        var tracker = ProximityTracker()
-        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 0), .present)
-        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 1), .present, "a blip is ignored")
-        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 15), .present)
-        XCTAssertEqual(tracker.update(connected: false, rssi: nil, now: 22), .away)
-        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 23), .away, "coming back also takes a moment")
-        XCTAssertEqual(tracker.update(connected: true, rssi: -50, now: 27), .present)
-    }
-
-    func testWeakSignalCountsAsAwayAndTheMiddleKeepsTheState() {
-        var tracker = ProximityTracker()
-        _ = tracker.update(connected: true, rssi: -85, now: 0)
-        XCTAssertEqual(tracker.update(connected: true, rssi: -85, now: 25), .away)
-        // Between the two limits nothing changes.
-        XCTAssertEqual(tracker.update(connected: true, rssi: -76, now: 60), .away)
-        var present = ProximityTracker()
-        XCTAssertEqual(present.update(connected: true, rssi: -76, now: 0), .present)
-        XCTAssertEqual(present.update(connected: true, rssi: -76, now: 100), .present)
-        XCTAssertEqual(present.update(connected: true, rssi: nil, now: 200), .present, "no reading while connected is not away")
-    }
-
     func testAppleScriptTextCannotBreakOutOfItsQuotes() {
         XCTAssertEqual(HelperScripts.quote("hi"), "\"hi\"")
         XCTAssertEqual(HelperScripts.quote("say \"x\" \\ done"), "\"say \\\"x\\\" \\\\ done\"")
@@ -746,76 +724,43 @@ final class WatchControlsTests: XCTestCase {
     }
 }
 
-// MARK: Proximity brightness
+// MARK: Walk-away dimming
 
-final class ProximityBrightnessTests: XCTestCase {
-    private func factor(_ rssi: Double?, connected: Bool = true, away: TimeInterval = 0, awayAfter: TimeInterval = 20) -> Double {
-        ProximityDimming.factor(smoothedRSSI: rssi, connected: connected, disconnectedFor: away, awayAfter: awayAfter, weak: -85, strong: -65, floor: 0.25)
+final class PresenceDimmingTests: XCTestCase {
+    private func factor(_ width: Double?, noFaceFor: TimeInterval = 0, previous: Double = 1) -> Double {
+        PresenceDimming.factor(faceWidth: width, noFaceFor: noFaceFor, near: 0.3, awayAfter: 20, floor: 0.25, previous: previous)
     }
 
-    func testSignalMapsToBrightnessInAStraightRamp() {
-        XCTAssertEqual(factor(-50), 1, "closer than 'close' is full")
-        XCTAssertEqual(factor(-65), 1)
-        XCTAssertEqual(factor(-85), 0.25, accuracy: 0.0001, "at the weak end it is as dim as it gets")
-        XCTAssertEqual(factor(-100), 0.25, accuracy: 0.0001, "and no dimmer than that")
-        XCTAssertEqual(factor(-75), 0.625, accuracy: 0.0001, "halfway is halfway")
-        XCTAssertEqual(factor(nil), 1, "no reading while connected never dims")
+    func testSittingCloseIsFullAndFarIsDimmestWithARampBetween() {
+        XCTAssertEqual(factor(0.3), 1)
+        XCTAssertEqual(factor(0.4), 1, "closer than usual doesn't brighten past full")
+        XCTAssertEqual(factor(0.3 * 0.75), 1, accuracy: 0.0001)
+        XCTAssertEqual(factor(0.3 * 0.35), 0.25, accuracy: 0.0001)
+        XCTAssertEqual(factor(0.01), 0.25, accuracy: 0.0001, "never dimmer than the floor")
+        XCTAssertEqual(factor(0.3 * 0.55), 0.625, accuracy: 0.0001, "halfway is halfway")
+        XCTAssertLessThan(factor(0.12), factor(0.2), "farther is dimmer")
     }
 
-    func testDisconnectingDimsOnlyAfterTheDelay() {
-        XCTAssertEqual(factor(nil, connected: false, away: 5), 1, "a reconnect blip is ignored")
-        XCTAssertEqual(factor(nil, connected: false, away: 25), 0.25, accuracy: 0.0001)
+    func testNoFaceHoldsTheLevelThenDimsFully() {
+        XCTAssertEqual(factor(nil, noFaceFor: 5, previous: 0.8), 0.8, "looking down for a moment changes nothing")
+        XCTAssertEqual(factor(nil, noFaceFor: 25, previous: 1), 0.25, accuracy: 0.0001)
     }
 
-    func testSmoothingStopsOneBadReadingFromJumping() {
-        var value = ProximityDimming.smooth(previous: nil, reading: -60)
-        XCTAssertEqual(value, -60)
-        value = ProximityDimming.smooth(previous: value, reading: -95)
-        XCTAssertEqual(try XCTUnwrap(value), -70.5, accuracy: 0.001, "moves only part of the way")
-        XCTAssertEqual(ProximityDimming.smooth(previous: -70, reading: nil), -70, "no reading keeps the last value")
+    func testComingBackBrightensAgain() {
+        XCTAssertEqual(factor(0.3, previous: 0.25), 1)
     }
 
-    func testDimmingIsGradualAndRemembersTheOriginalBrightness() {
-        var plan = ProximityBrightness()
-        var level = 0.8
-        for _ in 0..<100 {
-            guard let next = plan.next(current: level, factor: 0.25) else { break }
-            XCTAssertEqual(level - next, 0.02, accuracy: 0.0001, "one small step at a time")
-            level = next
-        }
-        XCTAssertEqual(level, 0.2, accuracy: 0.001, "settles at baseline × factor")
-        XCTAssertEqual(plan.baseline, 0.8)
-        XCTAssertNil(plan.next(current: level, factor: 0.25), "nothing more to do once there")
+    func testSmoothingStopsOneBadPictureFromJumping() {
+        var value = PresenceDimming.smooth(previous: nil, reading: 0.3)
+        XCTAssertEqual(value, 0.3)
+        value = PresenceDimming.smooth(previous: value, reading: 0.05)
+        XCTAssertEqual(try XCTUnwrap(value), 0.3 - 0.25 * 0.35, accuracy: 0.0001, "moves only part of the way")
+        XCTAssertEqual(PresenceDimming.smooth(previous: 0.2, reading: nil), 0.2)
     }
 
-    func testComingBackRestoresExactlyWhatItWas() {
-        var plan = ProximityBrightness()
-        var level = 0.8
-        while let n = plan.next(current: level, factor: 0.25) { level = n }
-        while let n = plan.next(current: level, factor: 1) { level = n }
-        XCTAssertEqual(level, 0.8, accuracy: 0.0001)
-        XCTAssertNil(plan.baseline, "back to normal means nothing is being managed")
-    }
-
-    func testAManualChangeWhileDimmedBecomesTheNewNormal() {
-        var plan = ProximityBrightness()
-        var level = 0.8
-        for _ in 0..<10 { if let n = plan.next(current: level, factor: 0.25) { level = n } }
-        XCTAssertNotNil(plan.baseline)
-        // The user drags the slider to 90% while it is dimmed. Coming back must not snap to the old 80%.
-        level = 0.9
-        XCTAssertNil(plan.next(current: level, factor: 1), "it lets go instead of restoring the old value")
-        XCTAssertNil(plan.baseline)
-    }
-
-    func testRestoreGivesBackTheBaselineOnce() {
-        var plan = ProximityBrightness(baseline: 0.7)
-        XCTAssertEqual(plan.restore(), 0.7)
-        XCTAssertNil(plan.restore())
-    }
-
-    func testAScreenThatIsAlreadyNearlyBlackIsLeftAlone() {
-        var plan = ProximityBrightness()
-        XCTAssertNil(plan.next(current: 0.03, factor: 0.25))
+    func testOverlayAlphaIsTheInverseOfBrightnessAndNeverFullyBlack() {
+        XCTAssertEqual(PresenceDimming.overlayAlpha(for: 1), 0)
+        XCTAssertEqual(PresenceDimming.overlayAlpha(for: 0.25), 0.75, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(PresenceDimming.overlayAlpha(for: 0), 0.95, "you can always still see the screen")
     }
 }

@@ -119,14 +119,14 @@ Most of these are switches under **Settings → Features**: a short recommended 
 - **Feel**: haptics, sound packs and fluid motion, each with a Try button. Reduce motion, reduce transparency and increase contrast apply to the notch only.
 - **Music**: eight more visualizer styles, cross-fade between tracks, video and podcast skip buttons with time left, and lyrics you can download ahead of time.
 - **Files and clipboard**: action chips for copied phone numbers, addresses, parcels and dates; compress images and strip location; Quick Look on downloads.
-- **Extras** (Settings → Extras): Low Power Mode toggle, night dimming, eye-break reminders, QR codes, a message to your own iPhone, a screen that dims as you walk away and brightens as you return, and an Apple Watch remote.
+- **Extras** (Settings → Extras): Low Power Mode toggle, night dimming, eye-break reminders, QR codes, a message to your own iPhone, a screen that dims when you walk away and brightens as you return, and an Apple Watch remote.
 - **Diagnostics**: shows which permissions and helpers are missing and links to the right System Settings pane.
 
 ### Limits worth knowing
 
 - **Low Power Mode** can only be changed by an administrator, so macOS asks for your password each time.
 - **Night mode** uses a schedule or Dark Mode. Apps cannot read the Mac's ambient light sensor.
-- **Proximity brightness** works with devices that stay connected to the Mac over Bluetooth, such as AirPods. It cannot track an iPhone or an Apple Watch. Touching the keyboard or mouse always brings full brightness back.
+- **Walk-away dimming** uses the built-in camera, and only while you haven't touched the Mac for 15 seconds, so its green light shows then. It never changes your brightness setting (a layer is drawn on top, so automatic brightness keeps working) and any key press or mouse move clears it at once.
 - **QR reading** works on an image you copied (take a screenshot to the clipboard with ⌃⌘⇧4) because reading the live screen would need Screen Recording permission.
 - **Video awareness** adds skip buttons and time left. macOS does not share chapters or skip-intro markers.
 - **Lyrics download** covers the first 500 songs of your Apple Music library.

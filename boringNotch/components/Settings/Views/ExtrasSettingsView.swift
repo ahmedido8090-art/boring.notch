@@ -89,71 +89,55 @@ private struct NightModeSection: View {
 
 private struct ProximitySection: View {
     @Default(.featureFlagOverrides) private var overrides
-    @Default(.proximityDeviceAddress) private var address
-    @Default(.proximityWeakRSSI) private var weak
-    @Default(.proximityStrongRSSI) private var strong
     @Default(.proximityDimLevel) private var dimLevel
     @Default(.proximityAwaySeconds) private var seconds
-    @ObservedObject private var guardian = ProximityGuard.shared
-    @State private var devices: [PairedDevice] = []
+    @Default(.proximityNearFaceWidth) private var nearWidth
+    @ObservedObject private var dimmer = PresenceDimmer.shared
 
     private var enabled: Bool { FeatureFlag.proximity.isEnabled(overrides: overrides) }
 
     var body: some View {
         Section {
-            flagToggle(.proximity, info: "The screen dims as a Bluetooth device you carry (like AirPods) gets farther from the Mac and comes back as it gets closer. Touching the keyboard or mouse always brings full brightness back at once.")
+            flagToggle(.proximity, info: "After a short while without touching the keyboard or mouse, the camera checks whether you are at the Mac. Move away and the screen dims; come closer and it brightens. Your brightness setting and the Mac's automatic brightness are never touched: the dimming is a layer on top, and any key press or mouse move clears it at once.")
             if enabled {
-                Picker("Device you carry", selection: $address) {
-                    Text("None").tag("")
-                    ForEach(devices) { Text($0.name).tag($0.address) }
-                }
-                if !address.isEmpty {
+                if !dimmer.cameraAuthorized {
                     HStack {
-                        Text("Right now").foregroundStyle(.secondary)
+                        Text("Camera access is needed").foregroundStyle(.orange)
                         Spacer()
-                        Text(statusText).foregroundStyle(guardian.dimFactor < 0.99 ? .orange : .secondary)
+                        Button("Allow camera") { dimmer.requestCameraAccess() }
                     }
-                    .font(.caption)
-                    HStack {
-                        Text("Dimmest")
-                        Slider(value: $dimLevel, in: 0.05...0.8)
-                        Text("\(Int(dimLevel * 100))%").monospacedDigit().frame(width: 44, alignment: .trailing)
-                    }
-                    Button("I'm sitting at my Mac: use this signal as “close”") { guardian.calibrateNear() }
-                        .disabled(guardian.lastRSSI == nil)
-                    HStack {
-                        Text("Full brightness above")
-                        Slider(value: Binding(get: { Double(strong) }, set: { strong = max(Int($0), weak + 6) }), in: -90 ... -40, step: 1)
-                        Text("\(strong) dBm").monospacedDigit().frame(width: 64, alignment: .trailing)
-                    }
-                    HStack {
-                        Text("Dimmest below")
-                        Slider(value: Binding(get: { Double(weak) }, set: { weak = min(Int($0), strong - 6) }), in: -100 ... -50, step: 1)
-                        Text("\(weak) dBm").monospacedDigit().frame(width: 64, alignment: .trailing)
-                    }
-                    HStack {
-                        Text("If it disconnects, dim after")
-                        Slider(value: $seconds, in: 5...120, step: 5)
-                        Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
-                    }
+                }
+                HStack {
+                    Text("Dimmest")
+                    Slider(value: $dimLevel, in: 0.05...0.8)
+                    Text("\(Int(dimLevel * 100))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+                HStack {
+                    Text("Dim when no one is there after")
+                    Slider(value: $seconds, in: 5...120, step: 5)
+                    Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+                HStack {
+                    Text(statusText).font(.caption).foregroundStyle(dimmer.dimFactor < 0.99 ? .orange : .secondary)
+                    Spacer()
+                    Button(dimmer.calibrating ? "Look at the screen…" : "Calibrate: I'm sitting at my Mac") { dimmer.calibrateNear() }
+                        .disabled(dimmer.calibrating || !dimmer.cameraAuthorized)
+                        .help("Sit where you normally work and press this once. The camera watches for four seconds so the app knows what “close” looks like.")
                 }
             }
         } header: {
-            Text("Proximity brightness")
+            Text("Walk-away dimming")
         } footer: {
-            HelpText("Works with a device that stays connected to this Mac over Bluetooth, like AirPods or a headset. An iPhone or Apple Watch usually isn't connected that way, and macOS doesn't let apps measure their distance, so they can't be used. Earbuds connected to your phone instead count as far away, but the screen only dims while you aren't using the Mac. Your own brightness is remembered and restored, and if you change it yourself while dimmed, that becomes the new normal.")
+            HelpText("The camera is on only while you haven't touched the Mac for 15 seconds, so its green light shows then. Pictures are looked at about twice a second to find a face and are never saved or sent anywhere. It stays off during video calls and while the screen is locked or asleep. The dimming layer is left out of screenshots and recordings. Press Calibrate once while sitting where you work to set what “close” means; until then a typical distance is assumed.")
         }
-        .onAppear { devices = ProximityGuard.pairedDevices() }
-        .onChange(of: address) { _, _ in
-            ProximityGuard.shared.refresh()
-            ProximityDimController.shared.refresh()
-        }
+        .onAppear { dimmer.refresh() }
     }
 
     private var statusText: String {
-        if !guardian.deviceConnected { return String(localized: "Not connected: counts as far") + " · \(Int(guardian.dimFactor * 100))%" }
-        let signal = guardian.lastRSSI.map { "\($0) dBm · " } ?? ""
-        return signal + String(localized: "brightness \(Int(guardian.dimFactor * 100))%")
+        if dimmer.calibrationFailed { return String(localized: "No face found. Sit in front of the camera and try again.") }
+        if !dimmer.cameraRunning { return nearWidth > 0 ? String(localized: "Calibrated. The camera rests while you use the Mac.") : String(localized: "The camera rests while you use the Mac.") }
+        if let width = dimmer.lastFaceWidth { return String(localized: "Face seen · brightness \(Int(dimmer.dimFactor * 100))%") + " · \(Int(width * 100))%" }
+        return String(localized: "No face in view · brightness \(Int(dimmer.dimFactor * 100))%")
     }
 }
 
