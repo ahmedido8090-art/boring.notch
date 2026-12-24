@@ -5,6 +5,7 @@
 //  Settings migration, feature flags, activity priority and accessibility overrides.
 //
 
+import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 
@@ -675,5 +676,17 @@ final class NotchToolsTests: XCTestCase {
         let old: [NotchTab] = [.home, .shelf, .tasks, .search]
         let shown = HomeLayout.visibleTabs(order: old, available: [.home, .tools, .shelf])
         XCTAssertEqual(shown, [.home, .shelf, .tools], "a saved order from before Tools existed still gets it, at the end")
+    }
+}
+
+@MainActor
+final class TabBarFitTests: XCTestCase {
+    /// The open notch leaves about 225 pt left of the notch cut-out for the tab bar. Five tabs must fit in it.
+    func testFiveTabsFitLeftOfTheNotchCutout() {
+        XCTAssertEqual(tabs.count, 5, "home, shelf, tasks, search and tools")
+        let host = NSHostingView(rootView: TabSelectionView().fixedSize())
+        let width = host.fittingSize.width
+        XCTAssertLessThan(width, 215, "tab bar is \(width) pt wide")
+        XCTAssertEqual(tabs.last?.label, "Tools")
     }
 }

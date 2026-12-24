@@ -47,7 +47,7 @@ struct TabSelectionView: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
-                    TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
+                    TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view, compact: tabs.count > 4) {
                         withAnimation(NotchAccessibility.animation(.smooth)) {
                             coordinator.currentView = tab.view
                         }
