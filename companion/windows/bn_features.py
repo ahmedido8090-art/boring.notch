@@ -195,6 +195,14 @@ def install(app):
         except ValueError:
             pass
 
+    from bn_clip import ClipboardSync, Power
+    clip = ClipboardSync(app)
+    power = Power(app)
+    app.features += [clip, power]
+    app.handlers["clipboard"] = clip.on_clipboard
+    app.handlers["power"] = power.on_power
+    app.menu_items += power.menu_items()
+
     from bn_input import InputInjector
     injector = InputInjector(app)
     app.features.append(injector)

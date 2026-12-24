@@ -14,6 +14,8 @@ struct PCSettingsView: View {
     @Default(.pcLinkPaused) private var paused
     @Default(.pcLinkControlPC) private var controlPC
     @Default(.pcLinkAllowControlMac) private var allowControlMac
+    @Default(.pcLinkShareClipboard) private var shareClipboard
+    @State private var confirming: PCPower.Action?
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
     @State private var pairing = false
@@ -58,6 +60,7 @@ struct PCSettingsView: View {
                         Toggle("Pause sharing", isOn: $paused)
                         Toggle("Control the PC from its window here", isOn: $controlPC)
                         Toggle("Let the PC control this Mac", isOn: $allowControlMac)
+                        Toggle("Share copied text with the PC", isOn: $shareClipboard)
                         Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             .disabled(status.state != .connected)
                     } else {
@@ -75,9 +78,31 @@ struct PCSettingsView: View {
                 } header: {
                     Text("Pairing")
                 }
+
+                if paired {
+                    Section {
+                        HStack {
+                            Button("Lock") { confirming = .lock }
+                            Button("Sleep") { confirming = .sleep }
+                            Button("Restart") { confirming = .restart }
+                            Button("Shut down") { confirming = .shutdown }
+                        }
+                        .disabled(status.state != .connected)
+                    } header: {
+                        Text("Power: the PC")
+                    } footer: {
+                        HelpText("A PC that is asleep or off can't be woken from here: Wake-on-LAN isn't set up. These commands also work the other way: the PC's tray menu can lock, sleep, restart or shut down this Mac.")
+                    }
+                }
             }
         }
         .navigationTitle("My PC")
+        .confirmationDialog(confirmText, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            if let action = confirming {
+                Button(action == .shutdown || action == .restart ? "\(action.rawValue.capitalized)" : "Yes", role: action == .lock ? nil : .destructive) { PCPower.sendToPC(action) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .onChange(of: enabled) { _, _ in PCLinkClient.shared.refresh() }
         .onChange(of: paused) { _, _ in PCLinkClient.shared.refresh() }
         .onChange(of: host) { _, _ in PCLinkClient.shared.refresh() }
@@ -98,6 +123,16 @@ struct PCSettingsView: View {
                     message = error.text
                 }
             }
+        }
+    }
+
+    private var confirmText: String {
+        switch confirming {
+        case .lock: String(localized: "Lock the PC?")
+        case .sleep: String(localized: "Put the PC to sleep? It can't be woken from here.")
+        case .restart: String(localized: "Restart the PC? Unsaved work on it may be lost.")
+        case .shutdown: String(localized: "Shut the PC down? It can't be turned on from here.")
+        case nil: ""
         }
     }
 

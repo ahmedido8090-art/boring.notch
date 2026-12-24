@@ -372,6 +372,26 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(true)
     }
 
+    @objc func performPCPower(_ action: String, with reply: @escaping (Bool) -> Void) {
+        switch action {
+        case "sleep":
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+                process.arguments = ["sleepnow"]
+                do { try process.run(); process.waitUntilExit(); reply(process.terminationStatus == 0) } catch { reply(false) }
+            }
+        case "restart":
+            Self.runAppleScript("tell application \"System Events\" to restart") { ok, _, _ in reply(ok) }
+        case "shutdown":
+            Self.runAppleScript("tell application \"System Events\" to shut down") { ok, _, _ in reply(ok) }
+        case "lock":
+            performWatchAction(WatchKeyAction.lockScreen.rawValue, with: reply)
+        default:
+            reply(false)
+        }
+    }
+
     private var remoteButtonsDown = Set<Int>()
 
     @objc func postRemoteInput(_ events: Data, with reply: @escaping (Bool) -> Void) {
