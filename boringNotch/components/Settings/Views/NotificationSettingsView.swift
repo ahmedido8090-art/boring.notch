@@ -47,6 +47,19 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         Form {
+            if !isAccessibilityAuthorized {
+                Section {
+                    PermissionBanner(
+                        symbol: AccessibilityPermission.systemImageName, title: "\(AccessibilityPermission.displayName) Required",
+                        message: "Grant \(AccessibilityPermission.displayName) to mirror notification banners.",
+                        buttonTitle: "Grant Access") {
+                        Task {
+                            let granted = await MediaKeyInterceptor.shared.ensureAccessibilityAuthorization(promptIfNeeded: true)
+                            isAccessibilityAuthorized = granted
+                        }
+                    }
+                }
+            }
             Section {
                 Defaults.Toggle(key: .notificationLiveActivity) {
                     Text("Show notifications in the notch")
@@ -197,30 +210,6 @@ struct NotificationSettingsView: View {
             }
             .disabled(!notificationLiveActivity)
 
-            if !isAccessibilityAuthorized {
-                Section {
-                    HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: AccessibilityPermission.systemImageName)
-                            .font(.title)
-                            .foregroundStyle(Color.effectiveAccent)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(AccessibilityPermission.displayName) Required")
-                                .font(.headline)
-                            Text("Grant \(AccessibilityPermission.displayName) to mirror notification banners.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Grant Access") {
-                            Task {
-                                let granted = await MediaKeyInterceptor.shared.ensureAccessibilityAuthorization(promptIfNeeded: true)
-                                isAccessibilityAuthorized = granted
-                            }
-                        }
-                    }
-                }
-            }
 
             Section {
                 Defaults.Toggle(key: .notificationsFromAllApps) {

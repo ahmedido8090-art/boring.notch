@@ -80,3 +80,31 @@ struct SettingLabel: View {
         }
     }
 }
+
+
+/// A permission or availability problem, shown first on the page it affects so it is the first thing seen.
+struct PermissionBanner: View {
+    var symbol: String
+    var tint: Color = .effectiveAccent
+    var title: LocalizedStringKey
+    var message: LocalizedStringKey
+    var buttonTitle: LocalizedStringKey?
+    var action: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title)
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let buttonTitle, let action {
+                Button(buttonTitle, action: action)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}

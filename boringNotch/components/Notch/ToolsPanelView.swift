@@ -71,7 +71,8 @@ struct ToolsPanelView: View {
             note = String(localized: "\(feature.title) is on")
             // Features that need setup open their settings instead of failing silently.
             if tool.id == "to-phone", !HelperScripts.isValidRecipient(Defaults[.selfMessageRecipient]) { return openSettings(.extras) }
-            if tool.id == "privacy" || tool.id == "watch" { return openSettings(.extras) }
+            if tool.id == "privacy" { return openSettings(.comfort) }
+            if tool.id == "watch" { return openSettings(.watch) }
         }
         switch tool.action {
         case .command(let kind):

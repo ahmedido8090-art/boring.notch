@@ -17,6 +17,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case layout
     case feel
     case extras
+    case comfort
+    case watch
     case features
     case accessibility
     case media
@@ -43,20 +45,24 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     /// Sidebar grouping: a few headed sections read as far less to take in than 17 flat rows.
     enum Group: CaseIterable {
-        case essentials, features, system
+        case essentials, looks, features, wellbeing, system
 
         var title: LocalizedStringKey? {
             switch self {
             case .essentials: nil
+            case .looks: "Look & feel"
             case .features: "Features"
+            case .wellbeing: "Comfort & extras"
             case .system: "System"
             }
         }
 
         var tabs: [SettingsTab] {
             switch self {
-            case .essentials: [.overview, .general, .notch, .layout, .feel, .appearance, .extras, .features]
+            case .essentials: [.overview, .general, .features]
+            case .looks: [.notch, .appearance, .layout, .feel]
             case .features: [.media, .visualizer, .notifications, .shelf, .tasks, .calendar, .activities, .mirror, .buddy]
+            case .wellbeing: [.comfort, .watch, .extras]
             case .system: [.battery, .osd, .shortcuts, .accessibility, .diagnostics, .about]
             }
         }
@@ -70,7 +76,9 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: "Appearance"
         case .layout: "Layout"
         case .feel: "Haptics, sound & motion"
-        case .extras: "Extras"
+        case .extras: "Utilities"
+        case .comfort: "Eyes & screen"
+        case .watch: "Apple Watch"
         case .features: "Feature switches"
         case .accessibility: "Accessibility"
         case .media: "Media"
@@ -98,7 +106,9 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: .system("paintbrush")
         case .layout: .system("rectangle.3.group")
         case .feel: .system("hand.tap")
-        case .extras: .system("sparkles.rectangle.stack")
+        case .extras: .system("wrench.and.screwdriver")
+        case .comfort: .system("eye")
+        case .watch: .system("applewatch")
         case .features: .system("switch.2")
         case .accessibility: .system("accessibility")
         case .media: .system("play.rectangle")
@@ -213,6 +223,10 @@ struct SettingsView: View {
                     FeelSettingsView()
                 case .extras:
                     ExtrasSettingsView()
+                case .comfort:
+                    ComfortSettingsView()
+                case .watch:
+                    WatchSettingsView()
                 case .features:
                     FeatureSwitchesView()
                 case .accessibility:

@@ -23,6 +23,26 @@ struct OSDSettings: View {
 
     var body: some View {
         Form {
+            if osdReplacementDefault, !xpcClient.helperAvailable || !isAccessibilityAuthorized {
+                Section {
+                    if !xpcClient.helperAvailable {
+                        PermissionBanner(
+                            symbol: "exclamationmark.triangle", tint: .yellow, title: "Helper Service Unavailable",
+                            message: "The background helper crashed or was closed by macOS. It restarts automatically on the next OSD event.")
+                    }
+                    if !isAccessibilityAuthorized {
+                        PermissionBanner(
+                            symbol: AccessibilityPermission.systemImageName, title: "\(AccessibilityPermission.displayName) Required",
+                            message: "Grant \(AccessibilityPermission.displayName) so built-in keyboard brightness controls can be intercepted.",
+                            buttonTitle: "Grant Access") {
+                            Task {
+                                let granted = await MediaKeyInterceptor.shared.ensureAccessibilityAuthorization(promptIfNeeded: true)
+                                await MainActor.run { isAccessibilityAuthorized = granted }
+                            }
+                        }
+                    }
+                }
+            }
             Section(header: Text("General")) {
                 Defaults.Toggle(key: .osdReplacement) {
                     Text("Replace System OSD")
@@ -70,48 +90,6 @@ struct OSDSettings: View {
                             .foregroundStyle(.secondary)
                     }
                     HelpText("Keyboard brightness currently supports the built-in source only.")
-                    if !xpcClient.helperAvailable {
-                        HStack(alignment: .center, spacing: 12) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.title)
-                                .foregroundStyle(.yellow)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(String(localized: "Helper Service Unavailable"))
-                                    .font(.headline)
-                                Text(String(localized: "The background helper crashed or was closed by macOS. It restarts automatically on the next OSD event."))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    if !isAccessibilityAuthorized {
-                        HStack(alignment: .center, spacing: 12) {
-                            Image(systemName: AccessibilityPermission.systemImageName)
-                                .font(.title)
-                                .foregroundStyle(Color.effectiveAccent)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(AccessibilityPermission.displayName) Required")
-                                    .font(.headline)
-                                Text("Grant \(AccessibilityPermission.displayName) so built-in keyboard brightness controls can be intercepted.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Grant Access") {
-                                Task {
-                                    let granted = await MediaKeyInterceptor.shared.ensureAccessibilityAuthorization(promptIfNeeded: true)
-                                    await MainActor.run {
-                                        isAccessibilityAuthorized = granted
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
                 }
 
                 Section(header: Text("Appearance")) {

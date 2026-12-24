@@ -2,26 +2,44 @@
 //  ExtrasSettingsView.swift
 //  boringNotch
 //
-//  The smaller add-ons: night mode, proximity brightness, Low Power Mode toggle and the
-//  rest. Each lives in its own section so a feature can be found, tried and switched
+//  The smaller add-ons, on three pages: Eyes & screen (eye breaks, night mode, walk-away
+//  dimming), Apple Watch, and Utilities (QR codes, message to yourself, Low Power Mode). Each lives in its own section so a feature can be found, tried and switched
 //  off in one place.
 //
 
 import Defaults
 import SwiftUI
 
+/// Small tools: QR codes, a message to yourself, the Low Power Mode toggle.
 struct ExtrasSettingsView: View {
     var body: some View {
         Form {
-            EyeBreakSection()
             QRSection()
             MessageSection()
-            WatchSection()
-            NightModeSection()
-            ProximitySection()
             PowerSection()
         }
-        .navigationTitle("Extras")
+        .navigationTitle("Utilities")
+    }
+}
+
+/// Looking after your eyes and the screen: break reminders, night dimming, walk-away dimming.
+struct ComfortSettingsView: View {
+    var body: some View {
+        Form {
+            EyeBreakSection()
+            NightModeSection()
+            ProximitySection()
+        }
+        .navigationTitle("Eyes & screen")
+    }
+}
+
+struct WatchSettingsView: View {
+    var body: some View {
+        Form {
+            WatchSection()
+        }
+        .navigationTitle("Apple Watch")
     }
 }
 

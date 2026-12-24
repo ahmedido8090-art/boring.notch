@@ -69,15 +69,6 @@ struct VisualizerSettingsView: View {
 
             Group {
                 Section {
-                    Picker("Style", selection: styleBinding) {
-                        ForEach(NotchVisualizerStyle.allCases) { style in
-                            Text(style.localizedName).tag(style)
-                        }
-                    }
-                    .disabled(autoStyle)
-                    Defaults.Toggle(key: .notchVisualizerPerAppStyle) {
-                        SettingLabel("Remember a style per music app", info: "Pick a style while an app is playing and it's used whenever that app plays, for example liquid for Apple Music and bars for Spotify.")
-                    }
                     Defaults.Toggle(key: .notchVisualizerAutoStyle) {
                         SettingLabel("Pick the style from the music", info: "Weighs the sound, the tempo and what the cover looks like, and settles on a look after about 15 seconds. After a drop it switches to a punchier style for a while, then returns. Every song remembers its look, so it opens that way next time. Only the styles ticked below are used.")
                     }
@@ -99,6 +90,15 @@ struct VisualizerSettingsView: View {
                             Button("Forget them") { songStyles = [] }.disabled(songStyles.isEmpty)
                         }
                         .font(.caption)
+                    }
+                    Picker("Style", selection: styleBinding) {
+                        ForEach(NotchVisualizerStyle.allCases) { style in
+                            Text(style.localizedName).tag(style)
+                        }
+                    }
+                    .disabled(autoStyle)
+                    Defaults.Toggle(key: .notchVisualizerPerAppStyle) {
+                        SettingLabel("Remember a style per music app", info: "Pick a style while an app is playing and it's used whenever that app plays, for example liquid for Apple Music and bars for Spotify.")
                     }
                     Defaults.Toggle(key: .notchVisualizerMirrored) {
                         Text("Mirror (bass in the middle)")
