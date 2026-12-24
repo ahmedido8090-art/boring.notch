@@ -29,6 +29,8 @@ enum PCLink {
         case videoFromMac = 0x11
         case input = 0x20
         case clipboard = 0x30
+        /// A copied picture, as PNG bytes.
+        case clipboardImage = 0x31
         case power = 0x40
         case audioFromPC = 0x50
         case audioFromMac = 0x51

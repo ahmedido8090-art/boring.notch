@@ -13,6 +13,45 @@ FFMPEG = Path(os.environ.get("LOCALAPPDATA", ".")) / "BNCompanion" / "ffmpeg-mas
 AUD = b"\x00\x00\x00\x01\x09"
 
 
+class AutoQuality:
+    """Same rules as Shared/AutoQuality.swift: step down after 3 bad seconds, step up after a long calm stretch."""
+    LADDER = ["fast", "balanced", "sharp"]
+    BAD_MS, GOOD_MS, BAD_SECONDS, GOOD_SECONDS, MIN_BETWEEN, RETRY_AFTER = 130.0, 40.0, 3, 25, 30.0, 120.0
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self, level="balanced"):
+        self.level = level
+        self.recent = []
+        self.bad = self.good = 0
+        self.last_change = float("-inf")
+        self.blocked = {}
+
+    def feed(self, transit_ms, now, fps_short=False):
+        if transit_ms is not None:
+            self.recent.append(transit_ms)
+            del self.recent[:-90]
+        above = (transit_ms - min(self.recent)) if transit_ms is not None else 0
+        is_bad = fps_short or above > self.BAD_MS
+        is_good = not fps_short and transit_ms is not None and above < self.GOOD_MS
+        self.bad = self.bad + 1 if is_bad else 0
+        self.good = self.good + 1 if is_good else 0
+        i = self.LADDER.index(self.level)
+        if self.bad >= self.BAD_SECONDS and i > 0:
+            self.blocked[self.level] = now + self.RETRY_AFTER
+            return self._change(self.LADDER[i - 1], now)
+        if self.good >= self.GOOD_SECONDS and i < len(self.LADDER) - 1 and now - self.last_change >= self.MIN_BETWEEN:
+            nxt = self.LADDER[i + 1]
+            if self.blocked.get(nxt, 0) <= now:
+                return self._change(nxt, now)
+        return None
+
+    def _change(self, level, now):
+        self.level, self.last_change, self.bad, self.good, self.recent = level, now, 0, 0, []
+        return level
+
+
 class ScreenSender:
     """PC screen -> H.264 (GPU capture and encode in one ffmpeg) -> one message per picture."""
 
@@ -111,6 +150,12 @@ class MacViewer:
         self.audio_player = None
         self.last_report = time.time()
         self.reported = 0
+        self.auto = AutoQuality()
+        self.lag_samples = []
+        self.ignore_until = 0.0
+
+    def effective_quality(self):
+        return self.auto.level if self.app.quality == "auto" else self.app.quality
 
     def is_open(self):
         return self.proc is not None and self.proc.poll() is None
@@ -119,7 +164,9 @@ class MacViewer:
         """Quality changed while the window is open: ask the Mac for a fresh stream at the new setting."""
         session = self.app.session
         if session and self.is_open():
-            session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.app.quality})
+            self.auto.reset()
+            self.ignore_until = time.time() + 4
+            session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.effective_quality()})
 
     def open(self):
         session = self.app.session
@@ -136,7 +183,9 @@ class MacViewer:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
             self.pictures = 0
         threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
-        session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.app.quality})
+        self.auto.reset()
+        self.ignore_until = time.time() + 4
+        session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": self.effective_quality()})
         self.app.activity("Opened the Mac's screen")
         if self.audio_player:
             self.audio_player.open()
@@ -161,8 +210,22 @@ class MacViewer:
             proc.stdin.flush()
             self.pictures += 1
             now = time.time()
+            lag = (now - struct.unpack(">d", payload[:8])[0]) * 1000
+            self.lag_samples.append(lag)
+            if self.lag_samples and now - getattr(self, "last_feed", 0) >= 1:
+                self.last_feed = now
+                mean = sum(self.lag_samples) / len(self.lag_samples)
+                self.lag_samples = []
+                if self.app.quality == "auto" and now >= self.ignore_until:
+                    new = self.auto.feed(mean, now)
+                    if new:
+                        log.info("auto quality -> %s", new)
+                        self.ignore_until = now + 4
+                        self.app.activity(f"Auto quality moved to {new}")
+                        session = self.app.session
+                        if session:
+                            session.send_json("status", {"cmd": "watchMac", "on": True, "audio": self.app.settings.get("sound", True), "quality": new})
             if now - self.last_report >= 5:
-                lag = (now - struct.unpack(">d", payload[:8])[0]) * 1000
                 log.info("Mac pictures: %.1f/s, apparent transit %.0f ms (clocks not aligned)", (self.pictures - self.reported) / (now - self.last_report), lag)
                 self.last_report, self.reported = now, self.pictures
         except (OSError, ValueError):
@@ -229,6 +292,8 @@ def install(app):
     power = Power(app)
     app.features += [clip, power]
     app.handlers["clipboard"] = clip.on_clipboard
+    app.handlers["clipboardImage"] = clip.on_clipboard_image
+    app.clip = clip
     app.handlers["power"] = power.on_power
     app.menu_items += power.menu_items()
 

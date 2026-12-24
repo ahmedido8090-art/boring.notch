@@ -151,6 +151,7 @@
 		8EFCD9287E62DAB4BFE61E54 /* FileConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12C58C9A3BF3BD918E743AF2 /* FileConverter.swift */; };
 		90ED6E81035940418671DCEA /* NotchWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB1C3E8B149445A9E57C6AF /* NotchWindowManager.swift */; };
 		91524D022A277F24D8AEE620 /* QRTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B31A9C6AC3E2D0605632399 /* QRTools.swift */; };
+		92815B1357593ABDBB383EA0 /* PCAutoQualityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E534611CC7C14F9D3AA26D2B /* PCAutoQualityController.swift */; };
 		943375EA1CEAFB45380E66A4 /* CrossfadingImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FC83086D49D4A55C84040A5 /* CrossfadingImage.swift */; };
 		95510B1D9D67C58022803363 /* BannerHitPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 718A237B74D42555DD8AB8C1 /* BannerHitPanel.swift */; };
 		96B6E234016583C882204D25 /* SpeedEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29CDC9B39A9CAAC9005EA273 /* SpeedEstimator.swift */; };
@@ -474,6 +475,7 @@
 		DE70140F5BBD23259B86BFED /* MusicExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicExtras.swift; path = boringNotch/components/Music/MusicExtras.swift; sourceTree = SOURCE_ROOT; };
 		DFD369BD70D5B087E41FEEB6 /* FeatureFlags.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = FeatureFlags.swift; path = boringNotch/models/FeatureFlags.swift; sourceTree = SOURCE_ROOT; };
 		E49B58CAC648403F864E6D78 /* ShelfContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfContextMenu.swift; sourceTree = "<group>"; };
+		E534611CC7C14F9D3AA26D2B /* PCAutoQualityController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PCAutoQualityController.swift; path = boringNotch/managers/PCLink/PCAutoQualityController.swift; sourceTree = SOURCE_ROOT; };
 		E957630C7BFCD060C3C07872 /* LyricsDiskCache.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LyricsDiskCache.swift; path = boringNotch/managers/LyricsDiskCache.swift; sourceTree = SOURCE_ROOT; };
 		EA72A7E28B6DBE8CB97FF757 /* PinStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PinStore.swift; path = boringNotch/models/PinStore.swift; sourceTree = SOURCE_ROOT; };
 		EA8FB7AE381158AF3DA64C86 /* DownloadsShelfView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DownloadsShelfView.swift; path = boringNotch/components/Shelf/Views/DownloadsShelfView.swift; sourceTree = SOURCE_ROOT; };
@@ -951,6 +953,7 @@
 				3478D330515563D81F9D0A49 /* PCClipboardSync.swift */,
 				B6AC7F6DAEB6D9808AA410CE /* PCAudioPlayer.swift */,
 				754D3F9D643086B98E04EA05 /* PCFileTransfer.swift */,
+				E534611CC7C14F9D3AA26D2B /* PCAutoQualityController.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1577,6 +1580,7 @@
 				F22BD9E9C6C80476C4C7FFE8 /* PCClipboardSync.swift in Sources */,
 				EC931EB481D714BF9C19E2A8 /* PCAudioPlayer.swift in Sources */,
 				98C4A331E174B89948A70A4C /* PCFileTransfer.swift in Sources */,
+				92815B1357593ABDBB383EA0 /* PCAutoQualityController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

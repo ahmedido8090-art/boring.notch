@@ -8,14 +8,22 @@
 import Foundation
 
 enum PCQuality: String, CaseIterable, Identifiable {
-    case sharp, balanced, fast
+    case auto, sharp, balanced, fast
 
     var id: String { rawValue }
 
-    init(wire: Any?) { self = (wire as? String).flatMap(PCQuality.init(rawValue:)) ?? .balanced }
+    /// What actually goes on the wire: the watching side picks a real level even when its setting is Auto.
+    init(wire: Any?) {
+        let parsed = (wire as? String).flatMap(PCQuality.init(rawValue:)) ?? .balanced
+        self = parsed == .auto ? .balanced : parsed
+    }
+
+    /// The setting an encoder can use (Auto starts in the middle and is moved by `AutoQuality`).
+    var resolved: PCQuality { self == .auto ? .balanced : self }
 
     var title: String {
         switch self {
+        case .auto: return String(localized: "Auto")
         case .sharp: return String(localized: "Sharp")
         case .balanced: return String(localized: "Balanced")
         case .fast: return String(localized: "Fast")
@@ -24,6 +32,7 @@ enum PCQuality: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .auto: return String(localized: "Picks the sharpest picture your network can keep up with")
         case .sharp: return String(localized: "Crisp text, uses the most network")
         case .balanced: return String(localized: "Good for most networks")
         case .fast: return String(localized: "Lightest: for weak Wi-Fi or slow links")
@@ -31,7 +40,7 @@ enum PCQuality: String, CaseIterable, Identifiable {
     }
 
     /// The Mac's screen as sent to the PC.
-    var macMaxHeight: Double { self == .fast ? 1080 : 1440 }
-    var macBitsPerSecond: Int { switch self { case .sharp: return 24_000_000; case .balanced: return 14_000_000; case .fast: return 6_000_000 } }
-    var framesPerSecond: Int { self == .fast ? 30 : 60 }
+    var macMaxHeight: Double { resolved == .fast ? 1080 : 1440 }
+    var macBitsPerSecond: Int { switch resolved { case .sharp: return 24_000_000; case .fast: return 6_000_000; default: return 14_000_000 } }
+    var framesPerSecond: Int { resolved == .fast ? 30 : 60 }
 }

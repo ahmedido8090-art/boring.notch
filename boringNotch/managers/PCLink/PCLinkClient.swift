@@ -158,8 +158,13 @@ final class PCLinkClient: @unchecked Sendable {
 
     /// Asks the PC to start or stop sending its screen.
     func watchPC(_ on: Bool) {
+        guard Thread.isMainThread else { return DispatchQueue.main.async { self.watchPC(on) } }
+        MainActor.assumeIsolated { sendWatchPC(on) }
+    }
+
+    @MainActor private func sendWatchPC(_ on: Bool) {
         sendJSON(.status, ["cmd": PCLinkValue.string("watchPC"), "on": PCLinkValue.bool(on), "audio": PCLinkValue.bool(Defaults[.pcLinkSound]),
-                           "quality": PCLinkValue.string(Defaults[.pcLinkQuality].rawValue)])
+                           "quality": PCLinkValue.string(PCAutoQualityController.shared.effective.rawValue)])
         PCAudioPlayer.shared.setOpen(on && Defaults[.pcLinkSound])
     }
 

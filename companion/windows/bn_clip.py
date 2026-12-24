@@ -77,11 +77,104 @@ def write_text(text):
         user32.CloseClipboard()
 
 
+MAX_IMAGE = 6 * 1024 * 1024
+CF_DIB = 8
+MAX_HISTORY = 40
+MAX_HISTORY_IMAGE_BYTES = 48 * 1024 * 1024
+
+
+def read_image():
+    """A copied picture as PNG bytes, or None."""
+    try:
+        import io
+        from PIL import Image, ImageGrab
+        picture = ImageGrab.grabclipboard()
+        if not isinstance(picture, Image.Image):
+            return None
+        out = io.BytesIO()
+        picture.save(out, "PNG")
+        return out.getvalue()
+    except Exception:
+        return None
+
+
+def write_image(png):
+    """Puts a PNG on the clipboard as a bitmap (what Paint, Word and most apps read) and as PNG (keeps transparency)."""
+    try:
+        import io
+        from PIL import Image
+        picture = Image.open(io.BytesIO(png))
+        flat = io.BytesIO()
+        picture.convert("RGB").save(flat, "BMP")
+        dib = flat.getvalue()[14:]  # a clipboard bitmap is a BMP file without its 14-byte file header
+        png_format = user32.RegisterClipboardFormatW("PNG")
+
+        def block(data):
+            handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            pointer = kernel32.GlobalLock(handle)
+            ctypes.memmove(pointer, data, len(data))
+            kernel32.GlobalUnlock(handle)
+            return handle
+
+        first, second = block(dib), block(png)
+        if not _open():
+            return False
+        try:
+            user32.EmptyClipboard()
+            ok = bool(user32.SetClipboardData(CF_DIB, first))
+            user32.SetClipboardData(png_format, second)
+            return ok
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        log.exception("couldn't put a picture on the clipboard")
+        return False
+
+
+class History:
+    """The last things copied on either machine, newest first, so they can be picked up again from the window."""
+
+    def __init__(self):
+        self.items = []
+        self.lock = threading.Lock()
+        self.counter = 0
+
+    def add(self, source, text=None, png=None):
+        with self.lock:
+            if text is not None and self.items and self.items[0].get("text") == text:
+                return
+            self.counter += 1
+            self.items.insert(0, {"id": self.counter, "source": source, "text": text, "png": png, "time": time.time()})
+            del self.items[MAX_HISTORY:]
+            # Pictures are the heavy part: keep only as many as fit the budget.
+            total = 0
+            for item in self.items:
+                if item["png"]:
+                    total += len(item["png"])
+                    if total > MAX_HISTORY_IMAGE_BYTES:
+                        item["png"] = None
+                        item["gone"] = True
+
+    def listing(self):
+        with self.lock:
+            return [{"id": i["id"], "source": i["source"], "kind": "image" if (i["png"] or i.get("gone")) and i["text"] is None else "text",
+                     "text": (i["text"] or "")[:400], "time": i["time"], "gone": bool(i.get("gone"))} for i in self.items]
+
+    def get(self, item_id):
+        with self.lock:
+            return next((i for i in self.items if i["id"] == item_id), None)
+
+    def clear(self):
+        with self.lock:
+            self.items.clear()
+
+
 class ClipboardSync:
     def __init__(self, app):
         self.app = app
         self.last_seq = user32.GetClipboardSequenceNumber()
         self.running = False
+        self.history = History()
 
     @property
     def share(self):
@@ -100,10 +193,16 @@ class ClipboardSync:
             seq = user32.GetClipboardSequenceNumber()
             if seq != self.last_seq:
                 self.last_seq = seq
-                if self.share and not self.app.paused:
-                    text, secret = read_text()
-                    if text and not secret and len(text) <= MAX_LENGTH:
+                text, secret = read_text()
+                png = None if text or secret else read_image()
+                if text and not secret and len(text) <= MAX_LENGTH:
+                    self.history.add("pc", text=text)
+                    if self.share and not self.app.paused:
                         session.send_json("clipboard", {"text": text})
+                elif png:
+                    self.history.add("pc", png=png)
+                    if self.share and not self.app.paused and len(png) <= MAX_IMAGE:
+                        session.send("clipboardImage", png)
             time.sleep(0.3)
 
     def on_clipboard(self, session, payload):
@@ -115,8 +214,26 @@ class ClipboardSync:
             return
         if isinstance(text, str) and 0 < len(text) <= MAX_LENGTH:
             current, _ = read_text()
+            self.history.add("mac", text=text)
             if current != text and write_text(text):
                 self.last_seq = user32.GetClipboardSequenceNumber()  # so it isn't sent straight back
+
+    def on_clipboard_image(self, session, payload):
+        if not self.share or self.app.paused or not (0 < len(payload) <= MAX_IMAGE):
+            return
+        self.history.add("mac", png=bytes(payload))
+        if write_image(bytes(payload)):
+            self.last_seq = user32.GetClipboardSequenceNumber()
+
+    def copy_back(self, item_id):
+        """Puts an older item back on this PC's clipboard (without sending it on to the Mac)."""
+        item = self.history.get(item_id)
+        if not item:
+            return False
+        ok = write_text(item["text"]) if item["text"] is not None else bool(item["png"]) and write_image(item["png"])
+        if ok:
+            self.last_seq = user32.GetClipboardSequenceNumber()
+        return ok
 
 
 class Power:

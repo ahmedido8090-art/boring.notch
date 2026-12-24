@@ -22,6 +22,9 @@ final class PCClipboardSync {
             guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], let text = json["text"] as? String else { return }
             DispatchQueue.main.async { shared.received(text) }
         }
+        PCLinkClient.shared.onMessage(.clipboardImage) { payload in
+            DispatchQueue.main.async { shared.receivedImage(payload) }
+        }
         PCLinkClient.shared.onMessage(.power) { payload in
             guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], let action = json["action"] as? String else { return }
             Task { @MainActor in PCPower.runOnThisMac(action) }
@@ -50,9 +53,29 @@ final class PCClipboardSync {
         guard Defaults[.pcLinkShareClipboard], !Defaults[.pcLinkPaused] else { return }
         let types = Set((board.types ?? []).map(\.rawValue))
         // Password managers mark what they copy so clipboard tools leave it alone: so do we.
-        guard types.isDisjoint(with: ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "com.agilebits.onepassword"]),
-              let text = board.string(forType: .string), !text.isEmpty, text.count <= Self.maxLength else { return }
-        PCLinkClient.shared.sendJSON(.clipboard, ["text": text])
+        guard types.isDisjoint(with: ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "com.agilebits.onepassword"]) else { return }
+        if let text = board.string(forType: .string), !text.isEmpty {
+            if text.count <= Self.maxLength { PCLinkClient.shared.sendJSON(.clipboard, ["text": text]) }
+        } else if let png = Self.pngFromPasteboard(board), png.count <= Self.maxImageBytes {
+            PCLinkClient.shared.send(.clipboardImage, png)
+        }
+    }
+
+    static let maxImageBytes = 6 * 1024 * 1024
+
+    /// A copied picture as PNG bytes, whatever form it was copied in.
+    private static func pngFromPasteboard(_ board: NSPasteboard) -> Data? {
+        if let png = board.data(forType: .png) { return png }
+        guard let tiff = board.data(forType: .tiff) else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    }
+
+    private func receivedImage(_ png: Data) {
+        guard Defaults[.pcLinkShareClipboard], !Defaults[.pcLinkPaused], png.count <= Self.maxImageBytes, let image = NSImage(data: png) else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.writeObjects([image])
+        lastCount = board.changeCount  // so it isn't sent straight back
     }
 
     private func received(_ text: String) {

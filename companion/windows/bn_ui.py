@@ -18,7 +18,7 @@ log = logging.getLogger("bn")
 TITLE = "Boring Notch Companion"
 EDGE_PATHS = [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]
 NO_WINDOW = 0x08000000
-QUALITIES = ("sharp", "balanced", "fast")
+QUALITIES = ("auto", "sharp", "balanced", "fast")
 
 _state = {"server": None, "port": 0, "token": secrets.token_urlsafe(24), "app": None}
 
@@ -95,6 +95,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "forbidden"})
         if url.path == "/api/state":
             return self.reply(200, build_state(self.app))
+        if url.path == "/api/clips":
+            clip = getattr(self.app, "clip", None)
+            return self.reply(200, clip.history.listing() if clip else [])
+        if url.path.startswith("/clip/") and url.path.endswith(".png"):
+            clip = getattr(self.app, "clip", None)
+            try:
+                item = clip.history.get(int(url.path[6:-4])) if clip else None
+            except ValueError:
+                item = None
+            if item and item["png"]:
+                return self.reply(200, item["png"], "image/png")
+            return self.reply(404, {"error": "gone"})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
@@ -228,6 +240,13 @@ def handle_action(app, path, body):
         files = getattr(app, "files", None)
         if files and files.last_received and os.path.exists(files.last_received):
             subprocess.Popen(["explorer", "/select,", files.last_received])
+        return {"ok": True}
+    if path == "/api/clip/copy":
+        clip = getattr(app, "clip", None)
+        return {"ok": bool(clip and clip.copy_back(int(body.get("id", 0))))}
+    if path == "/api/clip/clear":
+        if getattr(app, "clip", None):
+            app.clip.history.clear()
         return {"ok": True}
     if path == "/api/autostart":
         set_autostart(bool(body.get("on")))

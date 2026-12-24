@@ -76,6 +76,8 @@ p.sub{color:var(--dim);margin-top:4px;max-width:60ch}
 .bar i{display:block;height:100%;background:var(--signal);transition:width .3s}
 .log .item{padding:9px 0}.log time{color:var(--dim);font-variant-numeric:tabular-nums;width:76px;flex:none;font-size:13px}
 .empty{color:var(--dim);padding:16px 0}
+.thumb{max-width:260px;max-height:110px;border-radius:8px;border:1px solid var(--edge);display:block;margin-bottom:6px;background:var(--slate)}
+.clipText{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;word-break:break-word;font-weight:500}
 .sheet{position:fixed;inset:0;background:rgba(8,9,14,.7);display:none;place-items:center;z-index:5}
 .sheet.on{display:grid}
 .sheet .box{background:var(--slate);border:1px solid var(--edge);border-radius:16px;padding:24px;max-width:380px}
@@ -91,6 +93,7 @@ p.sub{color:var(--dim);margin-top:4px;max-width:60ch}
   <button data-v="overview">Overview</button>
   <button data-v="pairing">Pairing</button>
   <button data-v="files">Files</button>
+  <button data-v="clipboard">Clipboard</button>
   <button data-v="activity">Activity</button>
   <button data-v="settings">Settings</button>
   <div class="foot" id="foot"></div>
@@ -103,7 +106,7 @@ p.sub{color:var(--dim);margin-top:4px;max-width:60ch}
 const $=s=>document.querySelector(s);
 let S=null,view=location.hash.slice(1)||localStorage.getItem('view')||'overview',lastHTML='';
 async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'X-BN':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})});return r.json().catch(()=>({}))}
-async function poll(){try{const r=await fetch('/api/state');S=await r.json();render()}catch(e){S=null;$('#main').innerHTML='<h1>Companion stopped</h1><p class="sub">Open it again from the tray icon.</p>'}}
+async function poll(){try{if(view==='clipboard')await loadClips();const r=await fetch('/api/state');S=await r.json();render()}catch(e){S=null;$('#main').innerHTML='<h1>Companion stopped</h1><p class="sub">Open it again from the tray icon.</p>'}}
 function ago(sec){sec=Math.max(0,Math.round(sec));if(sec<60)return sec+' s';if(sec<3600)return Math.floor(sec/60)+' min';return Math.floor(sec/3600)+' h '+Math.floor(sec%3600/60)+' min'}
 function clock(t){return new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -118,8 +121,8 @@ return `<h1>Overview</h1><p class="sub">${S.connected?'Your PC and Mac are linke
 <div class="row" style="margin-top:18px"><button class="btn primary" data-act="openmac" ${S.connected&&!S.paused?'':'disabled'}>Open my Mac's screen</button>
 ${S.macWatchingThis?'<span class="status ok">Your Mac is watching this PC</span>':''}</div>
 <h2>Picture quality when you watch the Mac</h2>
-<div class="seg" role="group" aria-label="Picture quality">${['sharp','balanced','fast'].map(q=>`<button data-q="${q}" aria-pressed="${S.quality===q}">${q[0].toUpperCase()+q.slice(1)}</button>`).join('')}</div>
-<p class="sub" style="margin-top:8px">${{sharp:'Crisp text. Uses the most network.',balanced:'Good for most networks.',fast:'Lightest. For weak Wi-Fi or slow links.'}[S.quality]}</p>
+<div class="seg" role="group" aria-label="Picture quality">${['auto','sharp','balanced','fast'].map(q=>`<button data-q="${q}" aria-pressed="${S.quality===q}">${q[0].toUpperCase()+q.slice(1)}</button>`).join('')}</div>
+<p class="sub" style="margin-top:8px">${{auto:'Picks the sharpest picture your network can keep up with.',sharp:'Crisp text. Uses the most network.',balanced:'Good for most networks.',fast:'Lightest. For weak Wi-Fi or slow links.'}[S.quality]}</p>
 <h2>Sharing</h2><div class="list">
 ${sw('paused','Pause sharing','Disconnects the Mac and refuses it until you resume',S.paused)}
 ${sw('allowControl','Let the Mac control this PC','Its mouse, keyboard, and lock, sleep, restart, shut down',S.allowControl)}
@@ -140,12 +143,18 @@ ${S.paired.length>1?'<div class="row" style="margin-top:14px"><button class="btn
 function files(){const t=S.transfer;return `<h1>Files</h1><p class="sub">Send files to your Mac, or drag them onto this window. Files from the Mac arrive in Downloads.</p>
 <div class="dropzone" id="drop" tabindex="0" role="button"><b>Drop files here</b>or click to choose</div><input type="file" id="pick" multiple hidden>
 ${t?`<div class="item" style="margin-top:18px"><div class="t"><b>${esc(t.text)}</b>${t.fraction!=null?`<div class="bar"><i style="width:${Math.round(t.fraction*100)}%"></i></div>`:''}</div>${S.received&&t.text.startsWith('Received')?'<button class="btn" data-act="reveal">Show in folder</button>':''}</div>`:''}`}
+let CLIPS=[];
+async function loadClips(){try{const r=await fetch('/api/clips');CLIPS=await r.json()}catch(e){}}
+function ago2(t){const s=Math.max(0,S?S.now-t:0);if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';return Math.floor(s/3600)+' h ago'}
+function clipboard(){return `<h1>Clipboard</h1><p class="sub">The last things copied on this PC or the Mac. Pick one to copy it again here.</p>
+<div class="row" style="margin-top:14px"><button class="btn" data-act="clipclear" ${CLIPS.length?'':'disabled'}>Clear history</button></div>
+<div class="list" style="margin-top:16px">${CLIPS.length?CLIPS.map(c=>`<div class="item"><div class="t">${c.kind==='image'?(c.gone?'<span>Picture (no longer kept)</span>':`<img class="thumb" src="/clip/${c.id}.png" alt="Copied picture">`):`<b class="clipText">${esc(c.text)}</b>`}<span>${c.source==='mac'?'From the Mac':'From this PC'} · ${ago2(c.time)}</span></div><button class="btn" data-clip="${c.id}" ${c.gone?'disabled':''}>Copy</button></div>`).join(''):'<p class="empty">Nothing copied yet.</p>'}</div>`}
 function activity(){return `<h1>Activity</h1><p class="sub">What has happened since this companion started.</p><div class="list log" style="margin-top:16px">${S.activity.length?S.activity.map(a=>`<div class="item"><time>${clock(a.t)}</time><div class="t">${esc(a.text)}</div></div>`).join(''):'<p class="empty">Nothing yet.</p>'}</div>`}
 function settings(){return `<h1>Settings</h1><div class="list" style="margin-top:20px">
 ${S.autostart===null?'<div class="item"><div class="t"><b>Start with Windows</b><span>The startup task isn’t set up on this PC.</span></div></div>':sw('autostart','Start with Windows','Opens quietly in the tray when you sign in',S.autostart)}
 <div class="item"><div class="t"><b>Log folder</b><span>For troubleshooting</span></div><button class="btn" data-act="logs">Open</button></div>
 <div class="item"><div class="t"><b>Quit the companion</b><span>The Mac can’t connect until you start it again</span></div><button class="btn danger" data-act="quit">Quit</button></div></div>`}
-const VIEWS={overview,pairing,files,activity,settings};
+const VIEWS={overview,pairing,files,clipboard,activity,settings};
 function render(){if(!S)return;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view?'page':'false'));
 $('#foot').textContent=S.connected?'Linked':'Not linked';
 const html=VIEWS[view]();if(html===lastHTML)return;const main=$('#main'),y=main.scrollTop;lastHTML=html;main.innerHTML=html;main.scrollTop=y;bind()}
@@ -154,9 +163,11 @@ function bind(){const m=$('#main');
 m.querySelectorAll('[data-set]').forEach(b=>b.onclick=async()=>{const key=b.dataset.set,val=b.dataset.val==='true';if(key==='autostart')await api('/api/autostart',{on:val});else await api('/api/set',{key,value:val});poll()});
 m.querySelectorAll('[data-q]').forEach(b=>b.onclick=async()=>{await api('/api/set',{key:'quality',value:b.dataset.q});poll()});
 m.querySelectorAll('[data-power]').forEach(b=>b.onclick=()=>{const a=b.dataset.power,l=b.dataset.label;if(a==='lock')return api('/api/power',{action:a});confirmSheet(l+' the Mac?','Anything unsaved on the Mac may be lost. A Mac that is asleep or shut down can’t be woken from here.',l,()=>api('/api/power',{action:a}))});
+m.querySelectorAll('[data-clip]').forEach(b=>b.onclick=async()=>{await api('/api/clip/copy',{id:+b.dataset.clip});b.textContent='Copied';setTimeout(()=>{lastHTML='';poll()},900)});
 m.querySelectorAll('[data-forget]').forEach(b=>b.onclick=()=>confirmSheet('Remove this Mac?','It will have to pair again with a new code.','Remove',async()=>{await api('/api/forget',{id:b.dataset.forget});poll()}));
 m.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{const a=b.dataset.act;
 if(a==='quit')return confirmSheet('Quit the companion?','Your Mac will be disconnected and can’t reconnect until you start it again.','Quit',()=>api('/api/quit'));
+if(a==='clipclear'){await api('/api/clip/clear');CLIPS=[];lastHTML='';return poll()}
 const map={openmac:'/api/openmac',pairopen:'/api/pair/open',pairclose:'/api/pair/close',reveal:'/api/reveal',logs:'/api/logs'};await api(map[a]);poll()});
 const drop=$('#drop'),pick=$('#pick');if(drop){drop.onclick=()=>pick.click();drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick.click()}};pick.onchange=()=>{sendFiles(pick.files);pick.value=''}}}
 let sending=Promise.resolve();

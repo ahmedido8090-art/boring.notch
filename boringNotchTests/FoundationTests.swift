@@ -943,3 +943,38 @@ final class FileTransferTests: XCTestCase {
         XCTAssertEqual(PCQuality(wire: "fast"), .fast)
     }
 }
+
+final class AutoQualityTests: XCTestCase {
+    func testStepsDownAfterThreeBadSecondsAndNotBeforeAndStaysOnTheLadder() {
+        var model = AutoQuality()
+        XCTAssertNil(model.feed(transitMs: 20, fpsShort: false, at: 0))
+        XCTAssertNil(model.feed(transitMs: 300, fpsShort: false, at: 1))
+        XCTAssertNil(model.feed(transitMs: 300, fpsShort: false, at: 2))
+        XCTAssertEqual(model.feed(transitMs: 300, fpsShort: false, at: 3), .fast)
+        for t in 4..<20 { XCTAssertNil(model.feed(transitMs: 300, fpsShort: false, at: Double(t)), "already at the lowest level") }
+    }
+
+    func testStepsUpOnlyAfterALongCalmStretchAndNeverIntoAFailedLevelSoSoon() {
+        var model = AutoQuality()
+        // Fail at balanced: down to fast.
+        _ = model.feed(transitMs: 20, fpsShort: false, at: 0)
+        for t in 1...3 { _ = model.feed(transitMs: 300, fpsShort: false, at: Double(t)) }
+        XCTAssertEqual(model.level, .fast)
+        var changed: [(Double, PCQuality)] = []
+        for t in 4..<200 { if let new = model.feed(transitMs: 20, fpsShort: false, at: Double(t)) { changed.append((Double(t), new)) } }
+        XCTAssertEqual(changed.first?.1, .balanced)
+        XCTAssertGreaterThanOrEqual(changed.first?.0 ?? 0, 3 + 120, "balanced failed at t=3, so it isn't retried for two minutes")
+    }
+
+    func testPictureRateShortfallCountsAsBad() {
+        var model = AutoQuality()
+        _ = model.feed(transitMs: 20, fpsShort: true, at: 0)
+        _ = model.feed(transitMs: 20, fpsShort: true, at: 1)
+        XCTAssertEqual(model.feed(transitMs: 20, fpsShort: true, at: 2), .fast)
+    }
+
+    func testAutoUsesTheBalancedEncoderSettingsAndNeverTravelsAsAuto() {
+        XCTAssertEqual(PCQuality.auto.macBitsPerSecond, PCQuality.balanced.macBitsPerSecond)
+        XCTAssertEqual(PCQuality(wire: "auto"), .balanced)
+    }
+}

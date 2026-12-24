@@ -168,6 +168,7 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
     private var qualityWatcher: Task<Void, Never>?
 
     func open() {
+        if !isOpen { PCAutoQualityController.shared.restart() }
         PCLinkClient.shared.watchPC(true)
         if qualityWatcher == nil {
             // Changing the quality while the window is open restarts the picture at the new setting.
@@ -209,6 +210,7 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
             let transit = stats.transitMs.map { String(format: "transit %.0f ms", $0) } ?? "transit —"
             let text = String(format: "%dx%d  %.0f fps  %.1f Mbit/s  ", stats.width, stats.height, stats.fps, stats.megabitsPerSecond) + rtt + "  " + transit
             DispatchQueue.main.async {
+                PCAutoQualityController.shared.feed(stats)
                 self?.statsLabel?.stringValue = text
                 if stats.width > 0, stats.height > 0 { (self?.window?.contentView as? PCInputView)?.aspect = CGFloat(stats.width) / CGFloat(stats.height) }
             }

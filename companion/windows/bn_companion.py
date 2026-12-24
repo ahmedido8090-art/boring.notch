@@ -198,7 +198,7 @@ class App:
         self.allow_control_mac = self.settings.get("allow_control_mac", True)  # this PC may control the Mac from the 'My Mac' window
         self.allow_control = self.settings.get("allow_control", True)  # the Mac may type on this PC
         self.allow_files = self.settings.get("allow_files", True)  # the Mac may put files in Downloads
-        self.quality = self.settings.get("quality", "balanced") if self.settings.get("quality") in ("sharp", "balanced", "fast") else "balanced"
+        self.quality = self.settings.get("quality", "balanced") if self.settings.get("quality") in ("auto", "sharp", "balanced", "fast") else "balanced"
         self.connected_since = None
         self.activity_log = []  # newest last: (time, text)
         self.notify = lambda title, text: None  # the tray replaces this
