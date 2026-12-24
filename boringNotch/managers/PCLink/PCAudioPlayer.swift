@@ -9,6 +9,7 @@
 //
 
 import AVFoundation
+import Defaults
 import Foundation
 import os
 
@@ -27,8 +28,10 @@ final class PCAudioPlayer: @unchecked Sendable {
     private var source: AVAudioSourceNode?
     private var sampleRate = 0.0
 
-    private let startSeconds = 0.08
-    private let maxSeconds = 0.22
+    /// The cushion, in seconds. Set from the "Sound sync" slider: smaller is closer to the picture but easier to crackle.
+    private var startSeconds = 0.04
+    private var maxSeconds = 0.14
+    private var chunksSinceSettingsRead = 0
 
     init() {
         left = .allocate(capacity: capacity)
@@ -47,6 +50,12 @@ final class PCAudioPlayer: @unchecked Sendable {
 
     func play(_ payload: Data) {
         guard lock.withLock({ open }), let chunk = AudioPCM.unpack(payload) else { return }
+        chunksSinceSettingsRead += 1
+        if chunksSinceSettingsRead >= 50 || sampleRate == 0 {
+            chunksSinceSettingsRead = 0
+            let cushion = min(0.15, max(0.015, Defaults[.pcLinkSoundCushionMs] / 1000))
+            lock.withLock { startSeconds = cushion; maxSeconds = cushion + 0.1 }
+        }
         if sampleRate != Double(chunk.sampleRate) { startEngine(rate: Double(chunk.sampleRate)) }
         let channels = AudioPCM.floats(fromInt16: chunk.samples, channels: chunk.channels)
         let l = channels[0], r = channels.count > 1 ? channels[1] : channels[0]

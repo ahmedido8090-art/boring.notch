@@ -9,7 +9,7 @@ import threading
 import time
 
 log = logging.getLogger("bn")
-CHUNK_SECONDS = 0.02
+CHUNK_SECONDS = 0.01
 
 
 def pack(rate, channels, data):

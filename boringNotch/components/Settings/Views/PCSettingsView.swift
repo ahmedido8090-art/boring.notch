@@ -16,6 +16,7 @@ struct PCSettingsView: View {
     @Default(.pcLinkAllowControlMac) private var allowControlMac
     @Default(.pcLinkShareClipboard) private var shareClipboard
     @Default(.pcLinkSound) private var sound
+    @Default(.pcLinkSoundCushionMs) private var cushion
     @State private var confirming: PCPower.Action?
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
@@ -63,6 +64,14 @@ struct PCSettingsView: View {
                         Toggle("Let the PC control this Mac", isOn: $allowControlMac)
                         Toggle("Share copied text with the PC", isOn: $shareClipboard)
                         Toggle("Sound follows the screen being watched", isOn: $sound)
+                        if sound {
+                            HStack {
+                                Text("Sound sync")
+                                Slider(value: $cushion, in: 15...150, step: 5)
+                                Text("\(Int(cushion)) ms").monospacedDigit().frame(width: 52, alignment: .trailing)
+                            }
+                            HelpText("The PC's sound on this Mac is held back a little so it can't crackle. Lower this if the sound lags the picture, raise it if it crackles.")
+                        }
                         Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             .disabled(status.state != .connected)
                     } else {

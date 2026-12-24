@@ -365,4 +365,6 @@ extension PCLinkValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral {
 extension Defaults.Keys {
     /// Sound follows the screen being watched, both ways.
     static let pcLinkSound = Key<Bool>("pcLinkSound", default: true)
+    /// How much sound the Mac holds back before playing the PC's, in milliseconds.
+    static let pcLinkSoundCushionMs = Key<Double>("pcLinkSoundCushionMs", default: 40)
 }
