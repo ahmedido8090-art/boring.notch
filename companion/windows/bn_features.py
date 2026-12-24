@@ -21,6 +21,7 @@ class ScreenSender:
         self.proc = None
         self.thread = None
         self.generation = 0
+        self.audio_sender = None
 
     # -- control
     def on_status(self, session, payload):
@@ -31,8 +32,12 @@ class ScreenSender:
         if cmd.get("cmd") == "watchPC":
             if cmd.get("on"):
                 self.start(session)
+                if cmd.get("audio") and self.audio_sender:
+                    self.audio_sender.start(session)
             else:
                 self.stop()
+                if self.audio_sender:
+                    self.audio_sender.stop()
 
     def on_connect(self, session):
         pass
@@ -99,6 +104,7 @@ class MacViewer:
         self.proc = None
         self.lock = threading.Lock()
         self.pictures = 0
+        self.audio_player = None
         self.last_report = time.time()
         self.reported = 0
 
@@ -120,12 +126,16 @@ class MacViewer:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
             self.pictures = 0
         threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
-        session.send_json("status", {"cmd": "watchMac", "on": True})
+        session.send_json("status", {"cmd": "watchMac", "on": True, "audio": True})
+        if self.audio_player:
+            self.audio_player.open()
         log.info("Mac viewer opened")
         return True
 
     def watch(self, proc):
         proc.wait()  # the window was closed
+        if self.audio_player:
+            self.audio_player.close()
         session = self.app.session
         if session:
             session.send_json("status", {"cmd": "watchMac", "on": False})
@@ -180,6 +190,11 @@ def install(app):
     screen = ScreenSender(app)
     viewer = MacViewer(app)
     app.features += [screen, viewer]
+    from bn_audio import AudioPlayer, AudioSender
+    screen.audio_sender = AudioSender(app, viewer)
+    viewer.audio_player = AudioPlayer(app)
+    app.features += [screen.audio_sender, viewer.audio_player]
+    app.handlers["audioFromMac"] = viewer.audio_player.on_audio
 
     def status(session, payload):
         screen.on_status(session, payload)

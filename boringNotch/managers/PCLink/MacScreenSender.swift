@@ -69,9 +69,15 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             config.colorSpaceName = CGColorSpace.sRGB
             config.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
             config.queueDepth = 3
+            // The Mac's sound goes along, but never what this app itself plays (the PC's sound), or it would echo.
+            config.capturesAudio = true
+            config.excludesCurrentProcessAudio = true
+            config.sampleRate = 48_000
+            config.channelCount = 2
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let stream = SCStream(filter: filter, configuration: config, delegate: self)
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
             try makeEncoder(width: width, height: height)
             PCLinkClient.shared.sendJSON(.status, ["cmd": PCLinkValue.string("macInfo"), "width": PCLinkValue.number(Double(width)), "height": PCLinkValue.number(Double(height))])
             try await stream.startCapture()
@@ -108,7 +114,14 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     // MARK: SCStreamOutput
 
+    /// Whether the PC asked for the Mac's sound too.
+    var sendAudio = false
+
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .audio {
+            if running, sendAudio, sampleBuffer.isValid { sendSound(sampleBuffer) }
+            return
+        }
         guard type == .screen, running, let session, sampleBuffer.isValid,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
@@ -126,6 +139,34 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             guard status == noErr, let encoded else { return }
             Self.send(encoded, captured: captured)
         }
+    }
+
+    private func sendSound(_ sampleBuffer: CMSampleBuffer) {
+        var needed = 0
+        CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sampleBuffer, bufferListSizeNeededOut: &needed, bufferListOut: nil, bufferListSize: 0, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: nil)
+        guard needed > 0 else { return }
+        let memory = UnsafeMutableRawPointer.allocate(byteCount: needed, alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { memory.deallocate() }
+        let list = memory.bindMemory(to: AudioBufferList.self, capacity: 1)
+        var block: CMBlockBuffer?
+        guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sampleBuffer, bufferListSizeNeededOut: nil, bufferListOut: list, bufferListSize: needed, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, blockBufferOut: &block) == noErr else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        var channels: [[Float]] = []
+        for buffer in buffers {
+            guard let data = buffer.mData else { continue }
+            let count = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
+            let samples = Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count))
+            if buffer.mNumberChannels == 2 {
+                // Already interleaved.
+                channels = [stride(from: 0, to: count - 1, by: 2).map { samples[$0] }, stride(from: 1, to: count, by: 2).map { samples[$0] }]
+            } else {
+                channels.append(samples)
+            }
+        }
+        if channels.count == 1 { channels.append(channels[0]) }
+        guard channels.count >= 2 else { return }
+        let pcm = AudioPCM.interleavedInt16(from: Array(channels.prefix(2)))
+        if !pcm.isEmpty { PCLinkClient.shared.send(.audioFromMac, AudioPCM.pack(sampleRate: 48_000, channels: 2, samples: pcm)) }
     }
 
     private static func send(_ encoded: CMSampleBuffer, captured: Double) {
@@ -164,6 +205,7 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         PCLinkClient.shared.onMessage(.status) { payload in
             guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], json["cmd"] as? String == "watchMac" else { return }
             DispatchQueue.main.async {
+                MacScreenSender.shared.sendAudio = json["audio"] as? Bool == true && Defaults[.pcLinkSound]
                 if json["on"] as? Bool == true, !Defaults[.pcLinkPaused] { MacScreenSender.shared.start() } else { MacScreenSender.shared.stop() }
             }
         }

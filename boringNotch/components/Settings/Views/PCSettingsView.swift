@@ -15,6 +15,7 @@ struct PCSettingsView: View {
     @Default(.pcLinkControlPC) private var controlPC
     @Default(.pcLinkAllowControlMac) private var allowControlMac
     @Default(.pcLinkShareClipboard) private var shareClipboard
+    @Default(.pcLinkSound) private var sound
     @State private var confirming: PCPower.Action?
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
@@ -61,6 +62,7 @@ struct PCSettingsView: View {
                         Toggle("Control the PC from its window here", isOn: $controlPC)
                         Toggle("Let the PC control this Mac", isOn: $allowControlMac)
                         Toggle("Share copied text with the PC", isOn: $shareClipboard)
+                        Toggle("Sound follows the screen being watched", isOn: $sound)
                         Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             .disabled(status.state != .connected)
                     } else {

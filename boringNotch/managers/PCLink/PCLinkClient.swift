@@ -146,7 +146,8 @@ final class PCLinkClient: @unchecked Sendable {
 
     /// Asks the PC to start or stop sending its screen.
     func watchPC(_ on: Bool) {
-        sendJSON(.status, ["cmd": PCLinkValue.string("watchPC"), "on": PCLinkValue.bool(on)])
+        sendJSON(.status, ["cmd": PCLinkValue.string("watchPC"), "on": PCLinkValue.bool(on), "audio": PCLinkValue.bool(Defaults[.pcLinkSound])])
+        PCAudioPlayer.shared.setOpen(on && Defaults[.pcLinkSound])
     }
 
     func forgetPC() {
@@ -359,4 +360,9 @@ enum PCLinkValue: Codable, Equatable {
 extension PCLinkValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral {
     init(stringLiteral value: String) { self = .string(value) }
     init(booleanLiteral value: Bool) { self = .bool(value) }
+}
+
+extension Defaults.Keys {
+    /// Sound follows the screen being watched, both ways.
+    static let pcLinkSound = Key<Bool>("pcLinkSound", default: true)
 }

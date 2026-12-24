@@ -878,3 +878,31 @@ final class RemoteInputTests: XCTestCase {
         XCTAssertEqual(RemoteInput.helperEvents(from: .init(action: .scroll, dx: 0, dy: 9999), modifiers: &mods).first?.dy, 100)
     }
 }
+
+final class AudioPCMTests: XCTestCase {
+    func testChunksRoundTripWithTheirFormat() {
+        let samples = AudioPCM.interleavedInt16(from: [[0, 0.5, -0.5, 1], [1, -1, 0.25, 0]])
+        XCTAssertEqual(samples.count, 4 * 2 * 2)
+        let packed = AudioPCM.pack(sampleRate: 48_000, channels: 2, samples: samples)
+        let unpacked = AudioPCM.unpack(packed)
+        XCTAssertEqual(unpacked?.sampleRate, 48_000)
+        XCTAssertEqual(unpacked?.channels, 2)
+        let back = AudioPCM.floats(fromInt16: unpacked!.samples, channels: 2)
+        XCTAssertEqual(back[0][1], 0.5, accuracy: 0.001)
+        XCTAssertEqual(back[1][1], -1, accuracy: 0.001)
+        XCTAssertEqual(back[1][2], 0.25, accuracy: 0.001)
+    }
+
+    func testLoudSamplesAreClippedNotWrapped() {
+        let data = AudioPCM.interleavedInt16(from: [[5, -5]])
+        let back = AudioPCM.floats(fromInt16: data, channels: 1)
+        XCTAssertEqual(back[0][0], 1, accuracy: 0.001)
+        XCTAssertEqual(back[0][1], -1, accuracy: 0.001)
+    }
+
+    func testBadChunksAreRefused() {
+        XCTAssertNil(AudioPCM.unpack(Data([0, 0])))
+        XCTAssertNil(AudioPCM.unpack(AudioPCM.pack(sampleRate: 5, channels: 2, samples: Data(count: 8))), "absurd sample rate")
+        XCTAssertNil(AudioPCM.unpack(AudioPCM.pack(sampleRate: 48_000, channels: 2, samples: Data(count: 7))), "a half sample")
+    }
+}

@@ -227,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MacScreenSender.install()
         PCRemoteControl.install()
         PCClipboardSync.install()
+        PCAudioPlayer.install()
         PCLinkClient.shared.refresh()
         PresenceDimmer.restoreLegacyBrightness()
         PresenceDimmer.shared.refresh()
