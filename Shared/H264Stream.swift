@@ -66,4 +66,22 @@ enum H264Stream {
         let bits = payload.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
         return (Double(bitPattern: bits), payload.dropFirst(8))
     }
+
+    /// Turns what the Mac's encoder produces (4-byte lengths) into Annex B, putting the parameter sets in front of key frames.
+    static func annexB(fromAVCC data: Data, parameterSets: [Data]? = nil) -> Data {
+        let start = Data([0, 0, 0, 1])
+        var out = Data()
+        if let parameterSets { for set in parameterSets { out.append(start); out.append(set) } }
+        let bytes = [UInt8](data)
+        var i = 0
+        while i + 4 <= bytes.count {
+            let length = (Int(bytes[i]) << 24) | (Int(bytes[i + 1]) << 16) | (Int(bytes[i + 2]) << 8) | Int(bytes[i + 3])
+            i += 4
+            guard length > 0, i + length <= bytes.count else { break }
+            out.append(start)
+            out.append(contentsOf: bytes[i..<(i + length)])
+            i += length
+        }
+        return out
+    }
 }

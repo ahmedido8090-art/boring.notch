@@ -224,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EyeBreakManager.shared.refresh()
         WatchBridge.shared.refresh()
         _ = PCScreenViewer.shared
+        MacScreenSender.install()
         PCLinkClient.shared.refresh()
         PresenceDimmer.restoreLegacyBrightness()
         PresenceDimmer.shared.refresh()

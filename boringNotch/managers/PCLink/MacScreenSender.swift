@@ -1,0 +1,164 @@
+//
+//  MacScreenSender.swift
+//  boringNotch
+//
+//  Sends this Mac's screen to the PC: ScreenCaptureKit grabs it, the Mac's video hardware compresses it
+//  to H.264 as fast as it can, and each picture goes over the link. Only runs while the PC is watching.
+//
+
+import AppKit
+import Defaults
+import CoreMedia
+import Foundation
+import ScreenCaptureKit
+import VideoToolbox
+
+final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    static let shared = MacScreenSender()
+
+    private let queue = DispatchQueue(label: "boringNotch.pclink.capture", qos: .userInteractive)
+    private var stream: SCStream?
+    private var session: VTCompressionSession?
+    private var running = false
+    private var needKeyFrame = true
+    /// What the PC sees of the screen, for turning its mouse positions back into points.
+    private(set) var displayFrame = CGRect.zero
+
+    func start() {
+        queue.async { [self] in
+            guard !running else { return }
+            running = true
+            Task { await self.begin() }
+        }
+    }
+
+    func stop() {
+        queue.async { [self] in
+            running = false
+            let stream = self.stream
+            self.stream = nil
+            if let session { VTCompressionSessionInvalidate(session) }
+            session = nil
+            Task { try? await stream?.stopCapture() }
+        }
+    }
+
+    func requestKeyFrame() { queue.async { self.needKeyFrame = true } }
+
+    private func begin() async {
+        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+            PCLinkClient.shared.sendJSON(.status, ["cmd": PCLinkValue.string("macCapture"), "state": PCLinkValue.string("denied")])
+            queue.async { self.running = false }
+            return
+        }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
+            // Scaled to fit 1080 tall: sharp enough to read, light enough to send at 60 pictures a second.
+            let scale = min(1, 1080.0 / Double(display.height))
+            let width = Int((Double(display.width) * scale / 2).rounded()) * 2
+            let height = Int((Double(display.height) * scale / 2).rounded()) * 2
+            displayFrame = display.frame
+            let config = SCStreamConfiguration()
+            config.width = width
+            config.height = height
+            config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+            config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            config.showsCursor = true
+            config.queueDepth = 3
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let stream = SCStream(filter: filter, configuration: config, delegate: self)
+            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            try makeEncoder(width: width, height: height)
+            try await stream.startCapture()
+            queue.async { self.stream = stream; self.needKeyFrame = true }
+        } catch {
+            NSLog("Mac screen capture failed: \(error)")
+            PCLinkClient.shared.sendJSON(.status, ["cmd": PCLinkValue.string("macCapture"), "state": PCLinkValue.string("failed")])
+            queue.async { self.running = false }
+        }
+    }
+
+    private func makeEncoder(width: Int, height: Int) throws {
+        var session: VTCompressionSession?
+        let status = VTCompressionSessionCreate(
+            allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_H264,
+            encoderSpecification: [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary,
+            imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        guard status == noErr, let session else { throw NSError(domain: "PCLink", code: Int(status)) }
+        func set(_ key: CFString, _ value: CFTypeRef) { VTSessionSetProperty(session, key: key, value: value) }
+        set(kVTCompressionPropertyKey_RealTime, kCFBooleanTrue)
+        set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
+        set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, 60 as CFNumber)
+        set(kVTCompressionPropertyKey_AverageBitRate, 10_000_000 as CFNumber)
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, 120 as CFNumber)
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 2 as CFNumber)
+        VTCompressionSessionPrepareToEncodeFrames(session)
+        self.session = session
+    }
+
+    // MARK: SCStreamOutput
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, running, let session, sampleBuffer.isValid,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+              let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        var properties: CFDictionary?
+        if needKeyFrame {
+            needKeyFrame = false
+            properties = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
+        }
+        let captured = Date().timeIntervalSince1970
+        VTCompressionSessionEncodeFrame(
+            session, imageBuffer: pixels, presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(sampleBuffer),
+            duration: .invalid, frameProperties: properties, infoFlagsOut: nil
+        ) { status, _, encoded in
+            guard status == noErr, let encoded else { return }
+            Self.send(encoded, captured: captured)
+        }
+    }
+
+    private static func send(_ encoded: CMSampleBuffer, captured: Double) {
+        guard let block = CMSampleBufferGetDataBuffer(encoded) else { return }
+        var length = 0
+        var pointer: UnsafeMutablePointer<CChar>?
+        guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &pointer) == noErr, let pointer else { return }
+        let avcc = Data(bytes: pointer, count: length)
+        var sets: [Data]?
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(encoded, createIfNecessary: false) as? [[CFString: Any]]
+        let isKey = !(attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false)
+        if isKey, let format = CMSampleBufferGetFormatDescription(encoded) {
+            var found: [Data] = []
+            var count = 0
+            CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil)
+            for i in 0..<count {
+                var p: UnsafePointer<UInt8>?
+                var size = 0
+                if CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format, parameterSetIndex: i, parameterSetPointerOut: &p, parameterSetSizeOut: &size, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr, let p {
+                    found.append(Data(bytes: p, count: size))
+                }
+            }
+            sets = found
+        }
+        let annexB = H264Stream.annexB(fromAVCC: avcc, parameterSets: sets)
+        PCLinkClient.shared.send(.videoFromMac, H264Stream.packFrame(captureTime: captured, annexB: annexB))
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        NSLog("Mac screen capture stopped: \(error)")
+        queue.async { self.running = false }
+    }
+
+    /// Wires the start and stop commands that arrive from the PC.
+    static func install() {
+        PCLinkClient.shared.onMessage(.status) { payload in
+            guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any], json["cmd"] as? String == "watchMac" else { return }
+            DispatchQueue.main.async {
+                if json["on"] as? Bool == true, !Defaults[.pcLinkPaused] { MacScreenSender.shared.start() } else { MacScreenSender.shared.stop() }
+            }
+        }
+        PCLinkClient.shared.onDisconnect { MacScreenSender.shared.stop() }
+    }
+}

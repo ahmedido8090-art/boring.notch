@@ -88,7 +88,94 @@ class ScreenSender:
         log.info("screen pump ended after %d pictures", sent)
 
 
+FFPLAY = FFMPEG.with_name("ffplay.exe")
+
+
+class MacViewer:
+    """Shows the Mac's screen in a window (ffplay reads the H.264 we are handed) and tells the Mac to start or stop sending."""
+
+    def __init__(self, app):
+        self.app = app
+        self.proc = None
+        self.lock = threading.Lock()
+        self.pictures = 0
+
+    def is_open(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def open(self):
+        session = self.app.session
+        if not session:
+            return False
+        with self.lock:
+            if self.is_open():
+                return True
+            cmd = [str(FFPLAY), "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay",
+                   "-framedrop", "-probesize", "32", "-analyzeduration", "0", "-window_title", "My Mac",
+                   "-x", "1280", "-y", "800", "-f", "h264", "-i", "pipe:0"]
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
+            self.pictures = 0
+        threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
+        session.send_json("status", {"cmd": "watchMac", "on": True})
+        log.info("Mac viewer opened")
+        return True
+
+    def watch(self, proc):
+        proc.wait()  # the window was closed
+        session = self.app.session
+        if session:
+            session.send_json("status", {"cmd": "watchMac", "on": False})
+        log.info("Mac viewer closed after %d pictures", self.pictures)
+
+    def on_video(self, session, payload):
+        proc = self.proc
+        if not self.is_open() or len(payload) <= 8:
+            return
+        try:
+            proc.stdin.write(payload[8:])
+            proc.stdin.flush()
+            self.pictures += 1
+        except (OSError, ValueError):
+            pass
+
+    def on_status(self, session, payload):
+        try:
+            cmd = json.loads(payload.decode())
+        except ValueError:
+            return
+        if cmd.get("cmd") == "macCapture":
+            from ctypes import windll
+            reason = {"denied": "Allow Screen Recording for Boring Notch on the Mac (System Settings → Privacy & Security)."}.get(cmd.get("state"), "The Mac couldn't start capturing its screen.")
+            threading.Thread(target=lambda: windll.user32.MessageBoxW(0, reason, "My Mac", 0x30 | 0x10000), daemon=True).start()
+            self.close()
+
+    def close(self):
+        proc, self.proc = self.proc, None
+        if proc:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    def on_connect(self, session):
+        pass
+
+    def on_disconnect(self):
+        self.close()
+
+    def menu_items(self):
+        return [("Open my Mac's screen", lambda: self.open())]
+
+
 def install(app):
     screen = ScreenSender(app)
-    app.features.append(screen)
-    app.handlers["status"] = screen.on_status
+    viewer = MacViewer(app)
+    app.features += [screen, viewer]
+
+    def status(session, payload):
+        screen.on_status(session, payload)
+        viewer.on_status(session, payload)
+
+    app.handlers["status"] = status
+    app.handlers["videoFromMac"] = viewer.on_video
+    app.menu_items += viewer.menu_items()

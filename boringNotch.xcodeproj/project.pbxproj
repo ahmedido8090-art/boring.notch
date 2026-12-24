@@ -215,6 +215,7 @@
 		DD362ED16CA5930CA4E3129C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F36B18ECB41AAAD3EC3D2FC /* Foundation.framework */; };
 		E53DC6B22725313AC4B1C2CE /* LRCParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F53CB3237E3C418B5FED88E /* LRCParser.swift */; };
 		E72BEF50AFBB7CA565B70EE3 /* NotchTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 156150A7A75944449EB67404 /* NotchTools.swift */; };
+		ECA8A374C0E076E52A8DE91D /* MacScreenSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFC2AC473C71BCC58721A183 /* MacScreenSender.swift */; };
 		F073422D66061F6197BC7E09 /* NotchBannerCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 024C025A424CA428881D3481 /* NotchBannerCenter.swift */; };
 		F1F2A0A100000000000000F1 /* AudioCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2A0A200000000000000F2 /* AudioCaptureManager.swift */; };
 		F1F2A0A300000000000000F3 /* NotchBarsVisualizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2A0A400000000000000F4 /* NotchBarsVisualizer.swift */; };
@@ -481,6 +482,7 @@
 		FE9B793A51F84DD33D256925 /* ArtworkAnalyzer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ArtworkAnalyzer.swift; path = boringNotch/helpers/ArtworkAnalyzer.swift; sourceTree = SOURCE_ROOT; };
 		FEF9EE5A80033AEF3DC48478 /* ClipActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClipActions.swift; path = boringNotch/helpers/ClipActions.swift; sourceTree = SOURCE_ROOT; };
 		FFA506850EF09CD8BF5DA9E4 /* DeviceConnectionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceConnectionMonitor.swift; sourceTree = "<group>"; };
+		FFC2AC473C71BCC58721A183 /* MacScreenSender.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MacScreenSender.swift; path = boringNotch/managers/PCLink/MacScreenSender.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -936,6 +938,7 @@
 				2F0740ECC1E964884C9F5792 /* QRResultCard.swift */,
 				3F0CC39B5C8BB741B98291AE /* PCLinkClient.swift */,
 				EB06BE0ABF71EA87500E050F /* PCScreenViewer.swift */,
+				FFC2AC473C71BCC58721A183 /* MacScreenSender.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1557,6 +1560,7 @@
 				002CA61EAD947C26FE363855 /* QRResultCard.swift in Sources */,
 				ADEBA9FEA47CEF06BF7F5320 /* PCLinkClient.swift in Sources */,
 				09B7B787A952C1FEE3F3E48A /* PCScreenViewer.swift in Sources */,
+				ECA8A374C0E076E52A8DE91D /* MacScreenSender.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

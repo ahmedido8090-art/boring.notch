@@ -180,6 +180,7 @@ class App:
         self.paused = read_json(DATA / "settings.json", {}).get("paused", False)
         self.handlers = {}  # kind -> fn(session, payload); features register themselves
         self.features = []
+        self.menu_items = []  # (label, callback) pairs that features add to the tray menu
         self.stop_event = threading.Event()
 
     def set_paused(self, value: bool):
@@ -324,8 +325,10 @@ def run_tray(app: App):
         icon.stop()
         os._exit(0)
 
+    extra = [pystray.MenuItem(label, (lambda cb: lambda icon, item: cb())(callback)) for label, callback in app.menu_items]
     menu = pystray.Menu(
         pystray.MenuItem(lambda item: "Connected to " + app.session.name if app.session else "Waiting for the Mac", None, enabled=False),
+        *extra,
         pystray.MenuItem("Pair a new Mac…", pair),
         pystray.MenuItem("Pause sharing", toggle_pause, checked=lambda item: app.paused),
         pystray.MenuItem("Remove all paired Macs", forget),
