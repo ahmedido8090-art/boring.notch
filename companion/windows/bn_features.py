@@ -185,6 +185,10 @@ def install(app):
         screen.on_status(session, payload)
         viewer.on_status(session, payload)
 
+    from bn_input import InputInjector
+    injector = InputInjector(app)
+    app.features.append(injector)
+    app.handlers["input"] = injector.on_input
     app.handlers["status"] = status
     app.handlers["videoFromMac"] = viewer.on_video
     app.menu_items += viewer.menu_items()

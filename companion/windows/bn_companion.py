@@ -178,6 +178,7 @@ class App:
         self.pairing = Pairing()
         self.session = None
         self.paused = read_json(DATA / "settings.json", {}).get("paused", False)
+        self.allow_control = True  # the Mac may type on this PC (always on once paired, as chosen)
         self.handlers = {}  # kind -> fn(session, payload); features register themselves
         self.features = []
         self.menu_items = []  # (label, callback) pairs that features add to the tray menu

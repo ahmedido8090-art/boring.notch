@@ -137,6 +137,7 @@
 		7761B6E55E97D2DDE077259E /* EyeBreakManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B745A4E94B49BABC607009 /* EyeBreakManager.swift */; };
 		77B37F6792D693C3D651A7A2 /* SettingsSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5290211C28DF34079D266F88 /* SettingsSearch.swift */; };
 		7A6F8D2881A5983F040ED040 /* CardOSD.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08DFF1BE851317B6E3CD2BB /* CardOSD.swift */; };
+		7C2322A5F5F471CF09D3A314 /* PCRemoteControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A153688D6417E3153A79404A /* PCRemoteControl.swift */; };
 		7D09B52E2D3D024D30C64C67 /* BoringNotchWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D62BD596EE640FACD1BFBF /* BoringNotchWatchApp.swift */; };
 		7EF93DF9889B42E9BCD4634F /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 033B8885979E4EA1A78E8ADC /* Log.swift */; };
 		805254B25EDB1382B61EA0D9 /* DeviceOutputMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE67A9B0958C60B70FA2EF90 /* DeviceOutputMenu.swift */; };
@@ -410,6 +411,7 @@
 		9AB0C6BB2C73C9CB00F7CD30 /* NotchHomeView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NotchHomeView.swift; sourceTree = "<group>"; };
 		9BB195D50F5863561012368B /* NotificationExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationExtras.swift; sourceTree = "<group>"; };
 		A129C80CB4F52A8D697F68F3 /* LyricsPrefetcher.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LyricsPrefetcher.swift; path = boringNotch/managers/LyricsPrefetcher.swift; sourceTree = SOURCE_ROOT; };
+		A153688D6417E3153A79404A /* PCRemoteControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PCRemoteControl.swift; path = boringNotch/managers/PCLink/PCRemoteControl.swift; sourceTree = SOURCE_ROOT; };
 		A1B2C3D4E5F60718293A4B5C /* NowPlayingStreamSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingStreamSupport.swift; sourceTree = "<group>"; };
 		A1F000022F00000100000001 /* ShelfItemInteractionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfItemInteractionView.swift; sourceTree = "<group>"; };
 		A5167212301F85B40018095A /* boringNotchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = boringNotchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -939,6 +941,7 @@
 				3F0CC39B5C8BB741B98291AE /* PCLinkClient.swift */,
 				EB06BE0ABF71EA87500E050F /* PCScreenViewer.swift */,
 				FFC2AC473C71BCC58721A183 /* MacScreenSender.swift */,
+				A153688D6417E3153A79404A /* PCRemoteControl.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1561,6 +1564,7 @@
 				ADEBA9FEA47CEF06BF7F5320 /* PCLinkClient.swift in Sources */,
 				09B7B787A952C1FEE3F3E48A /* PCScreenViewer.swift in Sources */,
 				ECA8A374C0E076E52A8DE91D /* MacScreenSender.swift in Sources */,
+				7C2322A5F5F471CF09D3A314 /* PCRemoteControl.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

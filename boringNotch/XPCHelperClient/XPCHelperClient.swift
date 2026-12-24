@@ -482,6 +482,17 @@ extension XPCHelperClient {
         }
     }
 
+    /// Fire-and-forget: input must not wait for a reply, or the pointer would lag behind the hand.
+    nonisolated func postRemoteInput(_ events: [RemoteInput.HelperEvent]) {
+        guard let data = try? JSONEncoder().encode(events) else { return }
+        Task {
+            let service = await MainActor.run { ensureRemoteService() }
+            _ = try? await service.withContinuation { service, continuation in
+                service.postRemoteInput(data) { continuation.resume(returning: $0) }
+            }
+        }
+    }
+
     nonisolated func sendMessage(_ text: String, to recipient: String) async -> (sent: Bool, error: String?) {
         do {
             let service = await MainActor.run { ensureRemoteService() }

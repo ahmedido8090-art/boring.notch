@@ -837,3 +837,44 @@ final class H264StreamTests: XCTestCase {
         XCTAssertNil(H264Stream.unpackFrame(Data([1, 2, 3])), "too short to be a frame")
     }
 }
+
+final class RemoteInputTests: XCTestCase {
+    func testEveryNamedKeyRoundTripsThroughItsMacCode() {
+        for (name, code) in RemoteInput.macCodes {
+            XCTAssertEqual(RemoteInput.name(forMacCode: code), name, "code \(code)")
+        }
+        XCTAssertEqual(Set(RemoteInput.macCodes.values).count, RemoteInput.macCodes.count, "no two names share a code")
+        XCTAssertEqual(RemoteInput.name(forMacCode: 54), "primary", "right Command is Command too")
+    }
+
+    func testPCShortcutsBecomeMacShortcuts() {
+        var mods = RemoteInput.ModifierState()
+        let ctrlDown = RemoteInput.helperEvents(from: .init(action: .key, key: "primary", pressed: true), modifiers: &mods)
+        XCTAssertEqual(ctrlDown.first?.c, 55, "Ctrl on the PC presses Command on the Mac")
+        let c = RemoteInput.helperEvents(from: .init(action: .key, key: "c", pressed: true), modifiers: &mods)
+        XCTAssertEqual(c.first?.f, RemoteInput.commandFlag, "so the C carries the Command flag: Ctrl+C is Cmd+C")
+        _ = RemoteInput.helperEvents(from: .init(action: .key, key: "primary", pressed: false), modifiers: &mods)
+        let plain = RemoteInput.helperEvents(from: .init(action: .key, key: "c", pressed: true), modifiers: &mods)
+        XCTAssertEqual(plain.first?.f, 0)
+    }
+
+    func testReleaseLetsGoOfHeldModifiersAndButtons() {
+        var mods = RemoteInput.ModifierState()
+        _ = RemoteInput.helperEvents(from: .init(action: .key, key: "shift", pressed: true), modifiers: &mods)
+        let release = RemoteInput.helperEvents(from: .init(action: .release), modifiers: &mods)
+        XCTAssertTrue(release.contains { $0.k == "k" && $0.c == 56 && $0.d == false })
+        XCTAssertEqual(release.filter { $0.k == "b" && $0.d == false }.count, 3)
+        XCTAssertEqual(mods.flags, 0)
+    }
+
+    func testNonsenseIsDropped() {
+        var mods = RemoteInput.ModifierState()
+        XCTAssertTrue(RemoteInput.helperEvents(from: .init(action: .key, key: "nonexistent", pressed: true), modifiers: &mods).isEmpty)
+        XCTAssertTrue(RemoteInput.helperEvents(from: .init(action: .move, x: .nan, y: 0.5), modifiers: &mods).isEmpty)
+        XCTAssertTrue(RemoteInput.helperEvents(from: .init(action: .move), modifiers: &mods).isEmpty)
+        let clamped = RemoteInput.helperEvents(from: .init(action: .move, x: 5, y: -2), modifiers: &mods)
+        XCTAssertEqual(clamped.first?.x, 1)
+        XCTAssertEqual(clamped.first?.y, 0)
+        XCTAssertEqual(RemoteInput.helperEvents(from: .init(action: .scroll, dx: 0, dy: 9999), modifiers: &mods).first?.dy, 100)
+    }
+}

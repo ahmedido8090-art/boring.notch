@@ -85,6 +85,8 @@ final class BNLunarBrightnessEvent: NSObject, NSSecureCoding {
     func setLowPowerMode(_ enabled: Bool, prompt: String, with reply: @escaping (Bool, Int, String?) -> Void)
     /// One of `WatchKeyAction`'s raw values: a slide key, lock the screen, or sleep the display. Reply: done.
     func performWatchAction(_ action: String, with reply: @escaping (Bool) -> Void)
+    /// Posts mouse and keyboard events that came from the paired PC: JSON for an array of `RemoteInput.HelperEvent`. Reply: done.
+    func postRemoteInput(_ events: Data, with reply: @escaping (Bool) -> Void)
     /// Sends an iMessage through the Messages app. Reply: (sent, error message).
     func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void)
 }

@@ -372,6 +372,51 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(true)
     }
 
+    private var remoteButtonsDown = Set<Int>()
+
+    @objc func postRemoteInput(_ events: Data, with reply: @escaping (Bool) -> Void) {
+        // Posting events needs Accessibility. At most a modest batch is accepted, and only the known kinds are acted on.
+        guard AXIsProcessTrusted(), events.count < 64 * 1024,
+              let list = try? JSONDecoder().decode([RemoteInput.HelperEvent].self, from: events), list.count <= 400,
+              let source = CGEventSource(stateID: .hidSystemState) else { return reply(false) }
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        func point(_ e: RemoteInput.HelperEvent) -> CGPoint? {
+            guard let x = e.x, let y = e.y else { return nil }
+            return CGPoint(x: bounds.minX + min(1, max(0, x)) * (bounds.width - 1), y: bounds.minY + min(1, max(0, y)) * (bounds.height - 1))
+        }
+        for event in list {
+            switch event.k {
+            case "m":
+                guard let p = point(event) else { continue }
+                let held = remoteButtonsDown.first
+                let type: CGEventType = held == nil ? .mouseMoved : (held == 0 ? .leftMouseDragged : (held == 1 ? .rightMouseDragged : .otherMouseDragged))
+                let button: CGMouseButton = held == 1 ? .right : (held == 2 ? .center : .left)
+                CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button)?.post(tap: .cghidEventTap)
+            case "b":
+                guard let b = event.b, (0...2).contains(b), let down = event.d else { continue }
+                let p = point(event) ?? CGEvent(source: nil)?.location ?? .zero
+                let types: [(CGEventType, CGEventType)] = [(.leftMouseDown, .leftMouseUp), (.rightMouseDown, .rightMouseUp), (.otherMouseDown, .otherMouseUp)]
+                if !down && !remoteButtonsDown.contains(b) && event.x == nil { continue }
+                if down { remoteButtonsDown.insert(b) } else { remoteButtonsDown.remove(b) }
+                let button: CGMouseButton = b == 1 ? .right : (b == 2 ? .center : .left)
+                let created = CGEvent(mouseEventSource: source, mouseType: down ? types[b].0 : types[b].1, mouseCursorPosition: p, mouseButton: button)
+                created?.setIntegerValueField(.mouseEventClickState, value: 1)
+                created?.post(tap: .cghidEventTap)
+            case "s":
+                guard let dx = event.dx, let dy = event.dy else { continue }
+                CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2, wheel1: Int32(dy.rounded()), wheel2: Int32(dx.rounded()), wheel3: 0)?.post(tap: .cghidEventTap)
+            case "k":
+                guard let code = event.c, let down = event.d, (0...127).contains(code) else { continue }
+                let created = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)
+                created?.flags = CGEventFlags(rawValue: event.f ?? 0)
+                created?.post(tap: .cghidEventTap)
+            default:
+                continue
+            }
+        }
+        reply(true)
+    }
+
     @objc func sendMessage(_ text: String, to recipient: String, with reply: @escaping (Bool, String?) -> Void) {
         guard HelperScripts.isValidRecipient(recipient), !text.isEmpty, text.count <= 4000 else { return reply(false, "Invalid message or recipient") }
         Self.runAppleScript(HelperScripts.sendMessage(text, to: recipient)) { ok, _, message in reply(ok, message) }

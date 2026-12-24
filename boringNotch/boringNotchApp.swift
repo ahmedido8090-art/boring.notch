@@ -225,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WatchBridge.shared.refresh()
         _ = PCScreenViewer.shared
         MacScreenSender.install()
+        PCRemoteControl.install()
         PCLinkClient.shared.refresh()
         PresenceDimmer.restoreLegacyBrightness()
         PresenceDimmer.shared.refresh()

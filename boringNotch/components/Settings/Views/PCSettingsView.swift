@@ -12,6 +12,8 @@ struct PCSettingsView: View {
     @Default(.pcLinkEnabled) private var enabled
     @Default(.pcLinkHost) private var host
     @Default(.pcLinkPaused) private var paused
+    @Default(.pcLinkControlPC) private var controlPC
+    @Default(.pcLinkAllowControlMac) private var allowControlMac
     @ObservedObject private var status = PCLinkClient.shared.status
     @State private var code = ""
     @State private var pairing = false
@@ -54,6 +56,8 @@ struct PCSettingsView: View {
                             }
                         }
                         Toggle("Pause sharing", isOn: $paused)
+                        Toggle("Control the PC from its window here", isOn: $controlPC)
+                        Toggle("Let the PC control this Mac", isOn: $allowControlMac)
                         Button("Open my PC's screen") { PCScreenViewer.shared.open() }
                             .disabled(status.state != .connected)
                     } else {

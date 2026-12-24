@@ -9,6 +9,7 @@
 import AppKit
 import AVFoundation
 import CoreMedia
+import Defaults
 import Foundation
 
 /// Turns the PC's frames into pictures on a display layer, and keeps the numbers that describe the delay.
@@ -158,7 +159,7 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
         window.delegate = self
         window.backgroundColor = .black
         window.contentAspectRatio = NSSize(width: 16, height: 9)
-        let content = NSView(frame: NSRect(origin: .zero, size: size))
+        let content = PCInputView(frame: NSRect(origin: .zero, size: size))
         content.wantsLayer = true
         renderer.layer.frame = content.bounds
         renderer.layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
@@ -176,9 +177,13 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
             let rtt = PCLinkClient.shared.status.roundTripMs.map { String(format: "ping %.0f ms", $0) } ?? "ping —"
             let transit = stats.transitMs.map { String(format: "transit %.0f ms", $0) } ?? "transit —"
             let text = String(format: "%dx%d  %.0f fps  %.1f Mbit/s  ", stats.width, stats.height, stats.fps, stats.megabitsPerSecond) + rtt + "  " + transit
-            DispatchQueue.main.async { self?.statsLabel?.stringValue = text }
+            DispatchQueue.main.async {
+                self?.statsLabel?.stringValue = text
+                if stats.width > 0, stats.height > 0 { (self?.window?.contentView as? PCInputView)?.aspect = CGFloat(stats.width) / CGFloat(stats.height) }
+            }
         }
         window.contentView = content
+        window.makeFirstResponder(content)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -191,5 +196,119 @@ final class PCScreenViewer: NSObject, NSWindowDelegate, ObservableObject {
         renderer.reset()
         window = nil
         isOpen = false
+    }
+}
+
+/// Collects what you do in the viewer window and sends it to the PC in small batches (a mouse move per frame at most).
+final class PCInputSender: @unchecked Sendable {
+    static let shared = PCInputSender()
+    private let queue = DispatchQueue(label: "boringNotch.pclink.inputsend", qos: .userInteractive)
+    private var pending: [PCLink.InputEvent] = []
+    private var scheduled = false
+
+    func send(_ event: PCLink.InputEvent) {
+        queue.async { [self] in
+            // A move replaces the move before it: only where the pointer is now matters.
+            if event.action == .move, let last = pending.last, last.action == .move { pending.removeLast() }
+            pending.append(event)
+            if !scheduled {
+                scheduled = true
+                queue.asyncAfter(deadline: .now() + .milliseconds(6)) { [self] in
+                    scheduled = false
+                    let batch = pending
+                    pending = []
+                    if !batch.isEmpty { PCLinkClient.shared.sendJSON(.input, batch) }
+                }
+            }
+        }
+    }
+}
+
+/// The view that shows the picture and passes your mouse and keyboard on to the PC.
+final class PCInputView: NSView {
+    /// The picture's shape, so positions are measured on the picture and not on the black bars around it.
+    var aspect: CGFloat = 16.0 / 9.0
+    private var lastFlags: NSEvent.ModifierFlags = []
+    private var tracking: NSTrackingArea?
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private var allowed: Bool { Defaults[.pcLinkControlPC] && !Defaults[.pcLinkPaused] }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect, .enabledDuringMouseDrag], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    private func videoRect() -> CGRect {
+        let b = bounds
+        guard b.width > 0, b.height > 0 else { return b }
+        let width = min(b.width, b.height * aspect)
+        let height = width / aspect
+        return CGRect(x: (b.width - width) / 2, y: (b.height - height) / 2, width: width, height: height)
+    }
+
+    private func position(_ event: NSEvent) -> (Double, Double) {
+        let p = convert(event.locationInWindow, from: nil)
+        let r = videoRect()
+        return (Double(min(1, max(0, (p.x - r.minX) / r.width))), Double(min(1, max(0, 1 - (p.y - r.minY) / r.height))))
+    }
+
+    private func mouse(_ event: NSEvent, _ action: PCLink.InputEvent.Action, button: Int = 0) {
+        guard allowed else { return }
+        let (x, y) = position(event)
+        PCInputSender.shared.send(.init(action: action, x: x, y: y, button: button))
+    }
+
+    override func mouseMoved(with event: NSEvent) { mouse(event, .move) }
+    override func mouseDragged(with event: NSEvent) { mouse(event, .move) }
+    override func rightMouseDragged(with event: NSEvent) { mouse(event, .move) }
+    override func otherMouseDragged(with event: NSEvent) { mouse(event, .move) }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); mouse(event, .down, button: 0) }
+    override func mouseUp(with event: NSEvent) { mouse(event, .up, button: 0) }
+    override func rightMouseDown(with event: NSEvent) { mouse(event, .down, button: 1) }
+    override func rightMouseUp(with event: NSEvent) { mouse(event, .up, button: 1) }
+    override func otherMouseDown(with event: NSEvent) { mouse(event, .down, button: 2) }
+    override func otherMouseUp(with event: NSEvent) { mouse(event, .up, button: 2) }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard allowed else { return }
+        // Trackpads report points, mice report lines; the PC wants lines.
+        let scale: Double = event.hasPreciseScrollingDeltas ? 0.1 : 1
+        PCInputSender.shared.send(.init(action: .scroll, dx: Double(event.scrollingDeltaX) * scale, dy: Double(event.scrollingDeltaY) * scale))
+    }
+
+    private func key(_ event: NSEvent, pressed: Bool) {
+        guard allowed, let name = RemoteInput.name(forMacCode: Int(event.keyCode)) else { return }
+        PCInputSender.shared.send(.init(action: .key, key: name, pressed: pressed))
+    }
+
+    override func keyDown(with event: NSEvent) { key(event, pressed: true) }
+    override func keyUp(with event: NSEvent) { key(event, pressed: false) }
+    /// Command shortcuts are offered to the menus first: while this window has focus they belong to the PC.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard allowed, window?.firstResponder === self else { return false }
+        if event.type == .keyDown { key(event, pressed: true) }
+        return true
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        guard allowed else { return }
+        let now = event.modifierFlags.intersection([.shift, .command, .option, .control, .capsLock])
+        let changes: [(NSEvent.ModifierFlags, String)] = [(.shift, "shift"), (.command, "primary"), (.option, "alt"), (.control, "secondary"), (.capsLock, "capslock")]
+        for (flag, name) in changes where now.contains(flag) != lastFlags.contains(flag) {
+            PCInputSender.shared.send(.init(action: .key, key: name, pressed: now.contains(flag)))
+        }
+        lastFlags = now
+    }
+
+    /// Losing focus must not leave a key or button held down on the PC.
+    override func resignFirstResponder() -> Bool {
+        lastFlags = []
+        PCInputSender.shared.send(.init(action: .release))
+        return super.resignFirstResponder()
     }
 }

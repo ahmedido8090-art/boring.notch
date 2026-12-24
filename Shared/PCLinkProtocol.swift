@@ -104,7 +104,7 @@ enum PCLink {
 
     /// Normalised positions travel as 0...1 of the shared screen, so neither side needs the other's resolution.
     struct InputEvent: Codable, Equatable {
-        enum Action: String, Codable { case move, down, up, scroll, key }
+        enum Action: String, Codable { case move, down, up, scroll, key, release }
         var action: Action
         var x: Double?
         var y: Double?
