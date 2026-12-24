@@ -16,16 +16,21 @@ import XCTest
 final class VisualizerRenderTests: XCTestCase {
     private let size = CGSize(width: 220, height: NotchBarsVisualizer.totalHeight)
 
-    private func frame(count: Int, beat: Float) -> VisualizerFrame {
+    /// `gap` is the lyric gap in points; bars inside it are hidden the way the engine hides them.
+    private func frame(count: Int, beat: Float, gap: CGFloat = 0) -> VisualizerFrame {
         let levels = (0..<count).map { i -> Float in
             let u = Float(i) / Float(count - 1)
             return min(1, max(0.05, 0.85 * exp(-3 * u) + 0.25 * abs(sin(u * 14)) + 0.1))
         }
-        return VisualizerFrame(levels: levels, peaks: levels.map { min(1, $0 + 0.12) }, visible: [Bool](repeating: true, count: count),
+        let visible = (0..<count).map { i -> Bool in
+            let fromCenter = abs(CGFloat(i) / CGFloat(count - 1) - 0.5) * 2
+            return !(gap > 0 && fromCenter < gap / size.width)
+        }
+        return VisualizerFrame(levels: levels, peaks: levels.map { min(1, $0 + 0.12) }, visible: visible,
                                beat: beat, gain: 1, hueShift: 0, drop: 0)
     }
 
-    private func render(_ style: NotchVisualizerStyle, scale: CGFloat = 3) -> CGImage? {
+    private func render(_ style: NotchVisualizerStyle, gap: CGFloat = 0, scale: CGFloat = 3) -> CGImage? {
         let view = NotchBarsVisualizer()
         let count = 40
         let extras = VisualizerExtras()
@@ -39,13 +44,13 @@ final class VisualizerRenderTests: XCTestCase {
             extras.update(style: style, frame: frame(count: count, beat: beat), now: t, size: size,
                           tipY: { Double(2 + 14 * CGFloat($0)) }, x: { Double(10 + CGFloat($0) * 5) })
         }
-        let f = frame(count: count, beat: 0.6)
+        let f = frame(count: count, beat: 0.6, gap: gap)
         let content = ZStack(alignment: .top) {
             Color.black
             Canvas { context, canvasSize in
                 var ctx = context
                 view.draw(f, style: style, palette: palette, count: count, now: t, extras: extras, cover: nil, barColors: nil, soft: nil,
-                          in: &ctx, size: canvasSize)
+                          gap: gap, in: &ctx, size: canvasSize)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -67,12 +72,30 @@ final class VisualizerRenderTests: XCTestCase {
         writeSheet(sheet, to: NSTemporaryDirectory() + "viz")
     }
 
-    private func litPixels(_ image: CGImage) -> Int {
+    /// With lyrics showing, the middle of the strip belongs to the words: no style may draw there,
+    /// and every style must still draw beside it.
+    func testNoStyleDrawsThroughTheLyricGap() throws {
+        let gap: CGFloat = 100
+        var sheet: [(String, CGImage)] = []
+        for style in NotchVisualizerStyle.allCases {
+            let image = try XCTUnwrap(render(style, gap: gap), "\(style) did not render")
+            // Leave the 12 pt fade at each edge out of the check.
+            let inner = (size.width - gap) / 2 * 3 + 12 * 3
+            let inside = litPixels(image, xRange: Int(inner)..<Int(size.width * 3 - inner))
+            let outside = litPixels(image)
+            XCTAssertLessThan(inside, 12, "\(style) draws \(inside) lit pixels through the lyric gap")
+            XCTAssertGreaterThan(outside, 150, "\(style) vanished when the gap opened (\(outside))")
+            sheet.append((style.localizedName, image))
+        }
+        writeSheet(sheet, to: NSTemporaryDirectory() + "viz-gap")
+    }
+
+    private func litPixels(_ image: CGImage, xRange: Range<Int>? = nil) -> Int {
         guard let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
         let bpp = image.bitsPerPixel / 8
         var count = 0
         for y in 0..<image.height {
-            for x in 0..<image.width {
+            for x in (xRange ?? 0..<image.width) {
                 let o = y * image.bytesPerRow + x * bpp
                 if Int(bytes[o]) + Int(bytes[o + 1]) + Int(bytes[o + 2]) > 90 { count += 1 }
             }

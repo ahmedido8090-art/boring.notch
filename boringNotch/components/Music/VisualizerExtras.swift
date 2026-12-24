@@ -42,14 +42,15 @@ struct SplitMix64 {
 enum RadialLayout {
     /// One spoke of the fan: from the inner radius out to a length set by the level.
     /// The fan covers the lower half-plane (angles 8°…172°), stretched to the strip.
-    static func spoke(index: Int, count: Int, size: CGSize, level: Float) -> (from: CGPoint, to: CGPoint) {
+    /// `centerX` and `halfWidth` place the fan; by default it spans the whole strip.
+    static func spoke(index: Int, count: Int, size: CGSize, level: Float, centerX: Double? = nil, halfWidth: Double? = nil) -> (from: CGPoint, to: CGPoint) {
         let u = count > 1 ? Double(index) / Double(count - 1) : 0.5
         let angle = Double.pi * (0.045 + 0.91 * u)
-        let a = Double(size.width) / 2 * 0.94
+        let a = (halfWidth ?? Double(size.width) / 2) * 0.94
         let b = Double(size.height) * 0.96
         let inner = 0.22
         let outer = inner + (1 - inner) * Double(min(max(level, 0), 1))
-        let centre = CGPoint(x: size.width / 2, y: 0)
+        let centre = CGPoint(x: centerX ?? Double(size.width) / 2, y: 0)
         func point(_ t: Double) -> CGPoint {
             CGPoint(x: centre.x + cos(angle) * a * t, y: sin(angle) * b * t)
         }
@@ -215,14 +216,38 @@ extension NotchVisualizerStyle {
 // MARK: - Drawing
 
 enum ExtendedStyleRenderer {
+    /// Styles that are not built from per-bar visibility, so they can't skip the lyric gap on their own.
+    static func needsGapCutout(_ style: NotchVisualizerStyle) -> Bool {
+        [.radial, .pulseRings, .oscilloscope, .aurora, .heartbeat, .particles].contains(style)
+    }
+
+    /// Everything drawn after this call disappears inside the lyric gap, fading out over a short ramp at its edges.
+    static func cutGap(_ context: inout GraphicsContext, size: CGSize, gap: CGFloat, fade: CGFloat = 12) {
+        let w = max(1, size.width)
+        let left = max(0, (size.width - gap) / 2)
+        let right = min(size.width, (size.width + gap) / 2)
+        let stops: [Gradient.Stop] = [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: max(0, (left - fade) / w)),
+            .init(color: .clear, location: left / w),
+            .init(color: .clear, location: right / w),
+            .init(color: .black, location: min(1, (right + fade) / w)),
+            .init(color: .black, location: 1),
+        ]
+        context.clipToLayer { mask in
+            mask.fill(Path(CGRect(x: 0, y: -40, width: size.width, height: size.height + 80)),
+                      with: .linearGradient(Gradient(stops: stops), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+        }
+    }
+
     /// Draws a style that renders itself. `shading` is the album-colour gradient used by the bars.
     static func draw(
         style: NotchVisualizerStyle, frame: VisualizerFrame, extras: VisualizerExtras, now: Double,
-        shading: GraphicsContext.Shading, glow: Color, in context: inout GraphicsContext, size: CGSize
+        shading: GraphicsContext.Shading, glow: Color, gap: CGFloat = 0, in context: inout GraphicsContext, size: CGSize
     ) {
         switch style {
-        case .pulseRings: rings(frame, extras, now, shading, glow, &context, size)
-        case .oscilloscope: scope(frame, now, shading, glow, &context, size)
+        case .pulseRings: rings(frame, extras, now, shading, glow, gap, &context, size)
+        case .oscilloscope: scope(frame, now, shading, glow, gap, &context, size)
         case .aurora: aurora(frame, now, shading, &context, size)
         case .heartbeat: heartbeat(extras, frame, shading, glow, &context, size)
         default: break
@@ -230,56 +255,61 @@ enum ExtendedStyleRenderer {
     }
 
     private static func rings(_ frame: VisualizerFrame, _ extras: VisualizerExtras, _ now: Double, _ shading: GraphicsContext.Shading,
-                              _ glow: Color, _ context: inout GraphicsContext, _ size: CGSize) {
-        let cx = size.width / 2
-        // A faint resting arc so the style reads before the first beat.
-        var rest = Path()
-        let restX = size.width * 0.09, restY = size.height * 0.34
-        for s in 0...24 {
-            let theta = Double.pi * Double(s) / 24
-            let point = CGPoint(x: cx + cos(theta) * restX, y: sin(theta) * restY)
-            if s == 0 { rest.move(to: point) } else { rest.addLine(to: point) }
-        }
-        context.drawLayer { layer in
-            layer.addFilter(.blur(radius: 2))
-            layer.opacity = 0.5 + 0.5 * Double(frame.beat)
-            layer.stroke(rest, with: .color(glow), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
-        }
-        context.stroke(rest, with: shading, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-        for born in extras.rings {
-            let progress = min(1, (now - born) / ExtendedStyleRenderer.ringLifeSeconds)
-            let eased = 1 - pow(1 - progress, 2.2)
-            let rx = size.width * 0.5 * eased
-            let ry = size.height * 1.25 * eased
-            var arc = Path()
-            let steps = 48
-            for s in 0...steps {
-                let theta = Double.pi * Double(s) / Double(steps)
-                let point = CGPoint(x: cx + cos(theta) * rx, y: sin(theta) * ry)
-                if s == 0 { arc.move(to: point) } else { arc.addLine(to: point) }
+                              _ glow: Color, _ gap: CGFloat, _ context: inout GraphicsContext, _ size: CGSize) {
+        // With lyrics showing, the rings start at the two edges of the gap and spread outward, away from the words.
+        let sources: [CGFloat] = gap > 1 ? [size.width / 2 - gap / 2, size.width / 2 + gap / 2] : [size.width / 2]
+        let reach = gap > 1 ? max(10, (size.width - gap) / 2) : size.width * 0.5
+        for cx in sources {
+            // A faint resting arc so the style reads before the first beat.
+            var rest = Path()
+            let restX = gap > 1 ? 9 : size.width * 0.09, restY = size.height * 0.34
+            for s in 0...24 {
+                let theta = Double.pi * Double(s) / 24
+                let point = CGPoint(x: cx + cos(theta) * restX, y: sin(theta) * restY)
+                if s == 0 { rest.move(to: point) } else { rest.addLine(to: point) }
             }
-            var ring = context
-            ring.opacity = pow(1 - progress, 1.6) * (0.55 + 0.45 * Double(max(frame.beat, frame.drop)))
-            ring.drawLayer { layer in
+            context.drawLayer { layer in
                 layer.addFilter(.blur(radius: 2))
-                layer.stroke(arc, with: .color(glow), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                layer.opacity = 0.5 + 0.5 * Double(frame.beat)
+                layer.stroke(rest, with: .color(glow), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
             }
-            ring.stroke(arc, with: shading, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            context.stroke(rest, with: shading, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+            for born in extras.rings {
+                let progress = min(1, (now - born) / ExtendedStyleRenderer.ringLifeSeconds)
+                let eased = 1 - pow(1 - progress, 2.2)
+                let rx = reach * eased
+                let ry = size.height * 1.25 * eased
+                var arc = Path()
+                let steps = 48
+                for s in 0...steps {
+                    let theta = Double.pi * Double(s) / Double(steps)
+                    let point = CGPoint(x: cx + cos(theta) * rx, y: sin(theta) * ry)
+                    if s == 0 { arc.move(to: point) } else { arc.addLine(to: point) }
+                }
+                var ring = context
+                ring.opacity = pow(1 - progress, 1.6) * (0.55 + 0.45 * Double(max(frame.beat, frame.drop)))
+                ring.drawLayer { layer in
+                    layer.addFilter(.blur(radius: 2))
+                    layer.stroke(arc, with: .color(glow), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+                ring.stroke(arc, with: shading, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            }
         }
     }
 
     fileprivate static let ringLifeSeconds = VisualizerExtras.ringLife
 
     private static func scope(_ frame: VisualizerFrame, _ now: Double, _ shading: GraphicsContext.Shading, _ glow: Color,
-                              _ context: inout GraphicsContext, _ size: CGSize) {
+                              _ gap: CGFloat, _ context: inout GraphicsContext, _ size: CGSize) {
         let mid = size.height / 2
         let amplitude = size.height / 2 - 2
         var path = Path()
         let steps = max(24, Int(size.width / 2))
         for s in 0...steps {
             let u = Double(s) / Double(steps)
-            // Pinned to the middle at both ends so the trace sits inside the strip.
-            let window = sin(.pi * u)
+            // Pinned to the middle at both ends so the trace sits inside the strip. With lyrics showing,
+            // the loud middle is cut away, so the trace stays full-strength right up to the gap instead.
+            let window = gap > 1 ? min(1, sin(.pi * min(1, u / 0.1) / 2), sin(.pi * min(1, (1 - u) / 0.1) / 2)) : sin(.pi * u)
             let v = Oscilloscope.value(levels: frame.levels, u: u, t: now) * window
             let point = CGPoint(x: size.width * u, y: mid - v * amplitude)
             if s == 0 { path.move(to: point) } else { path.addLine(to: point) }

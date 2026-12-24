@@ -113,7 +113,7 @@ struct NotchBarsVisualizer: View {
                             x: { Double(stripX + CGFloat($0) * (barWidth + spacing) + barWidth / 2) })
                         draw(frame, style: activeStyle, palette: palette, count: count, now: now, extras: engine.extras,
                              cover: cover, barColors: barColors,
-                             soft: albumColors ? musicManager.artworkSoft : nil, in: &context, size: size)
+                             soft: albumColors ? musicManager.artworkSoft : nil, gap: gap, in: &context, size: size)
                     }
                     GapLyricView(
                         lyric: lyric,
@@ -146,7 +146,7 @@ struct NotchBarsVisualizer: View {
     func draw(
         _ frame: VisualizerFrame, style: NotchVisualizerStyle, palette: VisualizerPalette, count: Int,
         now: Double, extras: VisualizerExtras, cover: ArtworkProfile?, barColors: [Color]?, soft: NSImage?,
-        in context: inout GraphicsContext, size: CGSize
+        gap: CGFloat = 0, in context: inout GraphicsContext, size: CGSize
     ) {
         let used = CGFloat(count) * barWidth + CGFloat(count - 1) * spacing
         let originX = (size.width - used) / 2
@@ -158,6 +158,12 @@ struct NotchBarsVisualizer: View {
         func x(_ index: Int) -> CGFloat { originX + CGFloat(index) * (barWidth + spacing) }
         func height(_ level: Float) -> CGFloat {
             min(size.height, (minHeight + (Self.fullHeight - minHeight) * CGFloat(level)) * stretch)
+        }
+
+        // Lyrics sit in a gap in the middle. Bar-built styles already skip it; the styles that draw
+        // freely get a soft-edged cutout so nothing runs through the words.
+        if gap > 1, ExtendedStyleRenderer.needsGapCutout(style) {
+            ExtendedStyleRenderer.cutGap(&context, size: size, gap: gap)
         }
 
         var shape = Path()
@@ -173,12 +179,26 @@ struct NotchBarsVisualizer: View {
             }
         case .radial:
             var spokes = Path()
-            for i in 0..<count where frame.visible[i] {
-                // Bass at the centre of the fan, treble toward both edges, so it is symmetric.
-                let mirroredIndex = Int((abs(2 * Double(i) / Double(max(1, count - 1)) - 1) * Double(count - 1)).rounded())
-                let spoke = RadialLayout.spoke(index: i, count: count, size: size, level: min(1, frame.levels[min(mirroredIndex, count - 1)] * Float(stretch)))
-                spokes.move(to: spoke.from)
-                spokes.addLine(to: spoke.to)
+            if gap > 1 {
+                // Lyrics are showing: one fan on each side of them, each using the room it has.
+                let side = Double(max(8, (size.width - gap) / 2))
+                for run in Self.visibleRuns(frame.visible) {
+                    let centerX = run.lowerBound < count / 2 ? side / 2 : Double(size.width) - side / 2
+                    for (k, i) in run.enumerated() {
+                        let spoke = RadialLayout.spoke(index: k, count: run.count, size: size, level: min(1, frame.levels[i] * Float(stretch)),
+                                                       centerX: centerX, halfWidth: side / 2)
+                        spokes.move(to: spoke.from)
+                        spokes.addLine(to: spoke.to)
+                    }
+                }
+            } else {
+                for i in 0..<count where frame.visible[i] {
+                    // Bass at the centre of the fan, treble toward both edges, so it is symmetric.
+                    let mirroredIndex = Int((abs(2 * Double(i) / Double(max(1, count - 1)) - 1) * Double(count - 1)).rounded())
+                    let spoke = RadialLayout.spoke(index: i, count: count, size: size, level: min(1, frame.levels[min(mirroredIndex, count - 1)] * Float(stretch)))
+                    spokes.move(to: spoke.from)
+                    spokes.addLine(to: spoke.to)
+                }
             }
             shape = spokes.strokedPath(StrokeStyle(lineWidth: 2, lineCap: .round))
         case .ledStack:
@@ -253,7 +273,7 @@ struct NotchBarsVisualizer: View {
 
         if style.drawsItself {
             ExtendedStyleRenderer.draw(style: style, frame: frame, extras: extras, now: now, shading: shading,
-                                       glow: palette.glow, in: &context, size: size)
+                                       glow: palette.glow, gap: gap, in: &context, size: size)
             return
         }
 

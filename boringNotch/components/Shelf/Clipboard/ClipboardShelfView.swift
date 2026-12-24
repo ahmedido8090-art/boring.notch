@@ -142,13 +142,28 @@ private struct ClipCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 preview
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
                     .privacyShielded()
                 HStack(spacing: 4) {
                     Image(systemName: icon).font(.system(size: 9))
                     Text(flashing ? String(localized: "Copied") : (entry.sourceApp ?? entry.date.formatted(date: .omitted, time: .shortened)))
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if let slot, !hovering {
+                    if let first = actions.first, !flashing {
+                        Button { ClipActions.run(first) } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: first.symbol).font(.system(size: 8, weight: .bold))
+                                Text(first.title.split(separator: " ").first.map(String.init) ?? first.title)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.effectiveAccent.opacity(0.85)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(first.title)
+                    } else if let slot, !hovering {
                         Text("⌃⌥\(slot)").font(.system(size: 8, weight: .semibold, design: .rounded)).opacity(0.7)
                     }
                 }
@@ -166,11 +181,6 @@ private struct ClipCard: View {
                             .buttonStyle(.plain)
                             .help("Copy text from image")
                     }
-                    if let first = actions.first {
-                        Button { ClipActions.run(first) } label: { Image(systemName: first.symbol).font(.system(size: 13)) }
-                            .buttonStyle(.plain)
-                            .help(first.title)
-                    }
                     if let url = openableURL {
                         Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "arrow.up.right.circle.fill").font(.system(size: 13)) }
                             .buttonStyle(.plain)
@@ -184,6 +194,7 @@ private struct ClipCard: View {
         }
         .frame(width: 124, height: 82)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(hovering ? 0.16 : 0.1)))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(flashing ? Color.green.opacity(0.8) : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -245,7 +256,8 @@ private struct ClipCard: View {
             // Documents (PDFs and the like) show their name and file icon, never their contents.
             HStack(spacing: 8) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: urls[0].path)).resizable().frame(width: 30, height: 30)
-                Text(entry.title).font(.system(size: 11, weight: .medium)).foregroundStyle(.white).lineLimit(3)
+                Text(entry.title).font(.system(size: 11, weight: .medium)).foregroundStyle(.white).lineLimit(2)
+                    .truncationMode(.middle)
                     .multilineTextAlignment(.leading)
             }
         } else if let img = entry.image {
@@ -261,16 +273,19 @@ private struct ClipCard: View {
         } else if entry.smartType == .url, let url = ClipSmartText.url(from: entry.title) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(url.host ?? entry.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(entry.title).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(3)
+                Text(entry.title).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(2).truncationMode(.middle)
             }
         } else if entry.smartType == .code || entry.smartType == .json {
             Text(entry.title)
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(.white.opacity(0.9))
-                .lineLimit(5)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
         } else {
             Text(entry.title)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.92))
-                .lineLimit(5)
+                .lineLimit(3)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.leading)
         }
     }
 }

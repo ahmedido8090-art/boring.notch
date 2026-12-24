@@ -10,6 +10,7 @@
 
 import Defaults
 import Foundation
+import Darwin
 import Network
 
 @MainActor
@@ -24,7 +25,26 @@ final class WatchBridge: ObservableObject {
     private var gate = PairingGate(code: "")
 
     /// What to type on the watch.
-    var address: String { "\(ProcessInfo.processInfo.hostName):\(WatchProtocol.port)" }
+    var address: String { "\(Self.localIPv4() ?? ProcessInfo.processInfo.hostName):\(WatchProtocol.port)" }
+
+    /// The Mac's address on the local network. A number works everywhere; a ".local" name doesn't on a watch.
+    static func localIPv4() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        var found: [(name: String, ip: String)] = []
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let interface = pointer.pointee
+            guard interface.ifa_addr?.pointee.sa_family == UInt8(AF_INET), (interface.ifa_flags & UInt32(IFF_UP | IFF_LOOPBACK)) == UInt32(IFF_UP) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            let ip = String(cString: host)
+            if ip.hasPrefix("169.254.") { continue }
+            found.append((String(cString: interface.ifa_name), ip))
+        }
+        // Wi-Fi (en0) first, then any other.
+        return (found.first { $0.name == "en0" } ?? found.first { $0.name.hasPrefix("en") })?.ip
+    }
 
     /// Starts or stops to match the switch and the saved code.
     func refresh() {
