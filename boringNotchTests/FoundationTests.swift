@@ -764,3 +764,47 @@ final class PresenceDimmingTests: XCTestCase {
         XCTAssertLessThanOrEqual(PresenceDimming.overlayAlpha(for: 0), 0.95, "you can always still see the screen")
     }
 }
+
+// MARK: PC link protocol
+
+final class PCLinkProtocolTests: XCTestCase {
+    func testMessagesMatchTheBytesThePythonCompanionProduces() {
+        XCTAssertEqual(PCLink.encode(.init(kind: .ping, payload: Data("hi".utf8))).map { String(format: "%02x", $0) }.joined(), "60000000026869")
+        XCTAssertEqual(PCLink.pairingProof(code: "123456", role: .mac, certificateFingerprint: "ABCDEF0123"),
+                       "1ac0eaa473bb5e2b5c9a078adedc9357262d42f40f6d1d5e08312f4ac9993206", "same proof as bn_link.py")
+    }
+
+    func testDecoderHandlesSplitAndJoinedMessages() {
+        let a = PCLink.encode(.init(kind: .input, payload: Data([1, 2, 3])))
+        let b = PCLink.encode(.init(kind: .clipboard, payload: Data("hello".utf8)))
+        var decoder = PCLink.Decoder()
+        let all = a + b
+        var got: [PCLink.Message] = []
+        for byte in all { got += decoder.feed(Data([byte])) }
+        XCTAssertEqual(got.map(\.kind), [.input, .clipboard])
+        XCTAssertEqual(got[1].payload, Data("hello".utf8))
+        var joined = PCLink.Decoder()
+        XCTAssertEqual(joined.feed(all).count, 2)
+        XCTAssertFalse(joined.failed)
+    }
+
+    func testDecoderRefusesUnknownKindsAndHugeMessages() {
+        var unknown = PCLink.Decoder()
+        XCTAssertTrue(unknown.feed(Data([0xEE, 0, 0, 0, 1, 9])).isEmpty)
+        XCTAssertTrue(unknown.failed)
+        var huge = PCLink.Decoder()
+        XCTAssertTrue(huge.feed(Data([0x10, 0xFF, 0xFF, 0xFF, 0xFF])).isEmpty)
+        XCTAssertTrue(huge.failed, "a length beyond the limit drops the stream instead of waiting for gigabytes")
+        XCTAssertTrue(huge.feed(PCLink.encode(.init(kind: .ping, payload: Data()))).isEmpty, "and nothing more is trusted")
+    }
+
+    func testAProofDependsOnTheCodeTheRoleAndTheCertificate() {
+        let base = PCLink.pairingProof(code: "123456", role: .mac, certificateFingerprint: "aa")
+        XCTAssertNotEqual(base, PCLink.pairingProof(code: "654321", role: .mac, certificateFingerprint: "aa"))
+        XCTAssertNotEqual(base, PCLink.pairingProof(code: "123456", role: .pc, certificateFingerprint: "aa"))
+        XCTAssertNotEqual(base, PCLink.pairingProof(code: "123456", role: .mac, certificateFingerprint: "bb"), "a machine in the middle with its own certificate fails")
+        XCTAssertEqual(base, PCLink.pairingProof(code: "123456", role: .mac, certificateFingerprint: "AA"), "fingerprint case doesn't matter")
+        XCTAssertTrue(PCLink.matches(base, base))
+        XCTAssertFalse(PCLink.matches(base, "x"))
+    }
+}
