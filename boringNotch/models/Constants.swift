@@ -525,6 +525,10 @@ extension Defaults.Keys {
     /// A faint, beat-lit copy of the cover glowing behind the bars.
     static let notchVisualizerCoverGlow = Key<Bool>("notchVisualizerCoverGlow", default: false)
     /// Remember a visualizer style per music app.
+    /// The styles auto may choose from (empty means all of them).
+    static let notchVisualizerAutoStyles = Key<[String]>("notchVisualizerAutoStyles", default: NotchVisualizerStyle.allCases.map(\.rawValue))
+    /// What each song settled on ("title — artist<tab>style"), so it opens that way next time.
+    static let notchVisualizerSongStyles = Key<[String]>("notchVisualizerSongStyles", default: [])
     static let notchVisualizerPerAppStyle = Key<Bool>("notchVisualizerPerAppStyle", default: false)
     static let notchVisualizerAppStyles = Key<[String: String]>("notchVisualizerAppStyles", default: [:])
     /// A slow idle ripple while a track is silent (intros, gaps) instead of flat bars.

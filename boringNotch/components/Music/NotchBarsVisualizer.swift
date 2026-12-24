@@ -29,6 +29,8 @@ struct NotchBarsVisualizer: View {
     @Default(.notchVisualizerArtBars) var artBars
     @Default(.notchVisualizerCoverGlow) var coverGlow
     @Default(.notchVisualizerPerAppStyle) var perAppStyle
+    @Default(.notchVisualizerAutoStyles) var allowedStyles
+    @Default(.notchVisualizerSongStyles) var songStyles
     @Default(.notchVisualizerAppStyles) var appStyles
     @Default(.notchVisualizerIdleMotion) var idleMotion
     @ObservedObject private var performance = PerformanceGovernor.shared
@@ -70,7 +72,17 @@ struct NotchBarsVisualizer: View {
                 ZStack(alignment: .top) {
                     Canvas { context, size in
                         let count = max(1, Int((size.width + spacing) / (barWidth + spacing)))
-                        engine.autoSeed = (musicManager.songTitle + musicManager.artistName).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+                        let songKey = SongStyleMemory.key(title: musicManager.songTitle, artist: musicManager.artistName)
+                        if engine.autoSongKey != songKey {
+                            engine.autoSongKey = songKey
+                            engine.autoRemembered = SongStyleMemory.lookup(songStyles, key: songKey)
+                        }
+                        engine.autoAllowed = allowedStyles.compactMap(NotchVisualizerStyle.init(rawValue:))
+                        engine.autoCover = musicManager.artworkProfile
+                        if let decided = engine.homeToRemember {
+                            engine.homeToRemember = nil
+                            songStyles = SongStyleMemory.remember(songStyles, key: songKey, style: decided)
+                        }
                         let frame = engine.step(
                             now: now,
                             bandsDB: AudioCaptureManager.shared.latestDetailedBandsDB(),
@@ -109,6 +121,8 @@ struct NotchBarsVisualizer: View {
                             style: activeStyle, frame: frame, now: now, size: size,
                             tipY: { Double(min(size.height, (minHeight + (Self.fullHeight - minHeight) * CGFloat($0)))) },
                             x: { Double(stripX + CGFloat($0) * (barWidth + spacing) + barWidth / 2) })
+                        let fade = engine.styleFade(for: activeStyle, now: now)
+                        if fade < 1 { context.opacity = fade }
                         draw(frame, style: activeStyle, palette: palette, count: count, now: now, extras: engine.extras,
                              cover: cover, barColors: barColors,
                              soft: albumColors ? musicManager.artworkSoft : nil, gap: gap, in: &context, size: size)

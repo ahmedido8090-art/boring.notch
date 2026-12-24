@@ -17,6 +17,8 @@ struct VisualizerSettingsView: View {
     @Default(.notchVisualizerLyrics) private var lyricsEnabled
     @Default(.notchVisualizerLyricStyle) private var lyricStyle
     @Default(.notchVisualizerAutoStyle) private var autoStyle
+    @Default(.notchVisualizerAutoStyles) private var allowedStyles
+    @Default(.notchVisualizerSongStyles) private var songStyles
     @Default(.notchVisualizerBeatPulse) private var beatPulse
     @Default(.performanceMode) private var performanceMode
     @Default(.notchVisualizerPerAppStyle) private var perAppStyle
@@ -77,7 +79,26 @@ struct VisualizerSettingsView: View {
                         SettingLabel("Remember a style per music app", info: "Pick a style while an app is playing and it's used whenever that app plays, for example liquid for Apple Music and bars for Spotify.")
                     }
                     Defaults.Toggle(key: .notchVisualizerAutoStyle) {
-                        SettingLabel("Pick the style from the music", info: "Listens to the track for a few seconds, then picks from all the styles: bars, LED stack, sparks or radial for punchy music, wave, oscilloscope or mirror for airy, liquid for mellow, dots for busy. It never flips back and forth, and a song keeps its look.")
+                        SettingLabel("Pick the style from the music", info: "Weighs the sound, the tempo and what the cover looks like, and settles on a look after about 15 seconds. After a drop it switches to a punchier style for a while, then returns. Every song remembers its look, so it opens that way next time. Only the styles ticked below are used.")
+                    }
+                    if autoStyle {
+                        DisclosureGroup("Styles auto can pick") {
+                            ForEach(NotchVisualizerStyle.allCases) { option in
+                                Toggle(option.localizedName, isOn: Binding(
+                                    get: { allowedStyles.contains(option.rawValue) },
+                                    set: { on in
+                                        var set = Set(allowedStyles)
+                                        if on { set.insert(option.rawValue) } else if set.count > 1 { set.remove(option.rawValue) }
+                                        allowedStyles = NotchVisualizerStyle.allCases.map(\.rawValue).filter(set.contains)
+                                    }))
+                            }
+                        }
+                        HStack {
+                            Text("Songs remembered: \(songStyles.count)").foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Forget them") { songStyles = [] }.disabled(songStyles.isEmpty)
+                        }
+                        .font(.caption)
                     }
                     Defaults.Toggle(key: .notchVisualizerMirrored) {
                         Text("Mirror (bass in the middle)")

@@ -176,10 +176,6 @@ struct MoodAnalyzer {
         }
     }
 
-    func suggestedStyle(seed: Int) -> NotchVisualizerStyle {
-        let pool = Self.styles(for: character)
-        return pool[abs(seed % pool.count)]
-    }
 
     func suggestedStyle() -> NotchVisualizerStyle {
         switch character {
@@ -188,6 +184,82 @@ struct MoodAnalyzer {
         case .mellow: .liquid
         case .busy: .dots
         }
+    }
+}
+
+/// Chooses a style from everything we know about a track: how it sounds, how fast it is, what the cover looks
+/// like and whether the song is currently in a high-energy part. Pure, so the same song always gets the same answer.
+enum StyleScorer {
+    struct Input: Equatable {
+        var character: MoodAnalyzer.Character
+        var bpm: Double?
+        var texture: ArtworkProfile.Texture?
+        /// True just after a drop: favours the punchy styles until things calm down again.
+        var lifted = false
+    }
+
+    static let punchy: Set<NotchVisualizerStyle> = [.bars, .ledStack, .particles, .radial]
+
+    /// 0 slow, 1 medium, 2 fast.
+    static func tempoClass(_ bpm: Double) -> Int { bpm < 92 ? 0 : (bpm < 125 ? 1 : 2) }
+
+    private static func idealTempo(_ style: NotchVisualizerStyle) -> Int {
+        switch style {
+        case .liquid, .wave: 0
+        case .mirror, .oscilloscope, .dots, .bars: 1
+        case .ledStack, .particles, .radial: 2
+        }
+    }
+
+    private static func suits(_ texture: ArtworkProfile.Texture, _ style: NotchVisualizerStyle) -> Bool {
+        switch texture {
+        case .sharp: [.bars, .ledStack, .radial].contains(style)
+        case .painterly: [.liquid, .mirror, .wave].contains(style)
+        case .smooth: [.wave, .oscilloscope, .liquid].contains(style)
+        case .grainy: [.particles, .dots, .oscilloscope].contains(style)
+        }
+    }
+
+    static func score(_ style: NotchVisualizerStyle, _ input: Input) -> Double {
+        let pool = MoodAnalyzer.styles(for: input.character)
+        let mood = pool.firstIndex(of: style).map { [1, 0.85, 0.7, 0.55][min($0, 3)] } ?? 0.1
+        let tempo = input.bpm.map { [1, 0.5, 0][abs(tempoClass($0) - idealTempo(style))] } ?? 0.5
+        let art = input.texture.map { suits($0, style) ? 1.0 : 0.25 } ?? 0.5
+        let lift = input.lifted ? (punchy.contains(style) ? 0.8 : -0.4) : 0
+        return 1.6 * mood + tempo + art + lift
+    }
+
+    /// The best of `allowed` (all styles when empty). Ties go to the style listed first.
+    static func best(_ input: Input, allowed: [NotchVisualizerStyle] = NotchVisualizerStyle.allCases) -> NotchVisualizerStyle {
+        let options = allowed.isEmpty ? NotchVisualizerStyle.allCases : allowed
+        return options.reduce(options[0]) { score($1, input) > score($0, input) + 1e-9 ? $1 : $0 }
+    }
+}
+
+/// Remembers the look each song settled on, so it opens that way next time. Pure; the newest entries are kept.
+enum SongStyleMemory {
+    static let capacity = 500
+
+    static func key(title: String, artist: String) -> String {
+        (title.trimmingCharacters(in: .whitespacesAndNewlines) + " — " + artist.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
+    }
+
+    /// Entries are "key\tstyle", oldest first.
+    static func lookup(_ entries: [String], key: String) -> NotchVisualizerStyle? {
+        guard !key.isEmpty else { return nil }
+        for entry in entries.reversed() {
+            let parts = entry.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            if parts.count == 2, parts[0] == key { return NotchVisualizerStyle(rawValue: String(parts[1])) }
+        }
+        return nil
+    }
+
+    static func remember(_ entries: [String], key: String, style: NotchVisualizerStyle) -> [String] {
+        guard !key.isEmpty, !key.contains("\t") else { return entries }
+        var out = entries.filter { !$0.hasPrefix(key + "\t") }
+        out.append(key + "\t" + style.rawValue)
+        if out.count > capacity { out.removeFirst(out.count - capacity) }
+        return out
     }
 }
 

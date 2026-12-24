@@ -129,8 +129,22 @@ final class VisualizerEngine {
     var artwork = ArtworkTransition()
     /// State for the extra styles (the sparks).
     let extras = VisualizerExtras()
-    /// Lets auto style pick from the newer styles too, varied per track by `autoSeed`.
-    var autoSeed = 0
+    // Inputs for auto style, set by the view each frame.
+    /// Identifies the song (see `SongStyleMemory.key`); a change starts the analysis over.
+    var autoSongKey = ""
+    /// The styles auto may use; empty means all.
+    var autoAllowed: [NotchVisualizerStyle] = []
+    var autoCover: ArtworkProfile?
+    /// What this song settled on last time, if anything.
+    var autoRemembered: NotchVisualizerStyle?
+    /// Set once, after the analysis window, when a new song's look is decided; the view saves it and clears it.
+    var homeToRemember: NotchVisualizerStyle?
+    private var lastSongKey = ""
+    private var liftUntil = -Double.infinity
+    private var drawnStyle: NotchVisualizerStyle?
+    private var drawnSince = -Double.infinity
+    /// Samples (at about 60 a second) of music heard before a song's look is final: roughly 15 seconds.
+    static let homeSamples = 900
     private var tempo = TempoTracker()
     private var drops = DropDetector()
     private var mood = MoodAnalyzer()
@@ -139,6 +153,35 @@ final class VisualizerEngine {
     private var lastAudioTime: Double = 0
     private var moodSamples = 0
     private var idleAmount = 0.0
+
+    /// Auto style: a remembered song opens in its own look straight away; a new one is judged after a few seconds,
+    /// settled for good after about 15, and nudged to a punchier style for a while after a drop.
+    private func recommendStyle(now: Double) {
+        let options = autoAllowed.isEmpty ? NotchVisualizerStyle.allCases : autoAllowed
+        var home: NotchVisualizerStyle?
+        if let remembered = autoRemembered, options.contains(remembered) {
+            home = remembered
+        } else if moodSamples > 300 {
+            home = StyleScorer.best(.init(character: mood.character, bpm: tempo.bpm, texture: autoCover?.texture), allowed: options)
+            if moodSamples == Self.homeSamples, !lastSongKey.isEmpty { homeToRemember = home }
+        }
+        guard let home else { return }
+        var pick = home
+        if now < liftUntil {
+            pick = StyleScorer.best(.init(character: mood.character, bpm: tempo.bpm, texture: autoCover?.texture, lifted: true), allowed: options)
+        }
+        _ = styleSelector.update(recommended: pick, now: now)
+    }
+
+    /// 0…1 for how far into a quick fade-in the style is, restarting whenever the style changes.
+    func styleFade(for style: NotchVisualizerStyle, now: Double) -> Double {
+        if drawnStyle != style {
+            // The very first style appears at once; later changes fade in over half a second.
+            drawnSince = drawnStyle == nil ? -.infinity : now
+            drawnStyle = style
+        }
+        return min(1, max(0, (now - drawnSince) / 0.5))
+    }
 
     /// The style to draw: the user's pick, or (with auto style on) what the music suggests.
     func activeStyle(manual: NotchVisualizerStyle, auto: Bool) -> NotchVisualizerStyle {
@@ -168,6 +211,16 @@ final class VisualizerEngine {
 
         gain += (volumeGain - gain) * ease(0.18)
         var beatHit = false
+        if autoSongKey != lastSongKey {
+            // A new song starts the analysis over, even without a gap of silence between the two.
+            lastSongKey = autoSongKey
+            tempo.reset()
+            mood = MoodAnalyzer()
+            styleSelector.reset()
+            moodSamples = 0
+            liftUntil = -.infinity
+            homeToRemember = nil
+        }
 
         if let db = bandsDB, !db.isEmpty {
             if bandLevels.count != db.count { bandLevels = [Float](repeating: 0, count: db.count) }
@@ -209,16 +262,19 @@ final class VisualizerEngine {
             if audible {
                 lastAudioTime = now
                 let mean = db.reduce(0, +) / Float(db.count)
-                if dropBurst, drops.update(now: now, bassDB: bass, meanDB: mean) {
-                    dropLevel = 1
-                    beat = 1
-                    beatHit = true
+                if dropBurst || autoStyle, drops.update(now: now, bassDB: bass, meanDB: mean) {
+                    if dropBurst {
+                        dropLevel = 1
+                        beat = 1
+                        beatHit = true
+                    }
+                    // A drop lifts the look to a punchier style for a while.
+                    liftUntil = now + 18
                 }
                 if autoStyle {
                     mood.update(bandsDB: db)
                     moodSamples += 1
-                    // Wait ~5 s of music before judging it.
-                    if moodSamples > 300 { _ = styleSelector.update(recommended: mood.suggestedStyle(seed: autoSeed), now: now) }
+                    recommendStyle(now: now)
                 }
             }
         } else {

@@ -281,15 +281,50 @@ final class VisualizerStyleTests: XCTestCase {
         for removed in ["pulseRings", "aurora", "heartbeat"] { XCTAssertNil(NotchVisualizerStyle(rawValue: removed), "\(removed) is gone") }
     }
 
-    func testAutoStyleCanPickEveryStyleAndEveryMoodHasChoices() {
-        var reachable = Set<NotchVisualizerStyle>()
-        for character in [MoodAnalyzer.Character.driving, .airy, .mellow, .busy] {
-            let pool = MoodAnalyzer.styles(for: character)
-            XCTAssertGreaterThan(pool.count, 1, "\(character) has more than one look")
-            XCTAssertEqual(Set(pool).count, pool.count, "no repeats in a pool")
-            reachable.formUnion(pool)
-        }
-        XCTAssertEqual(reachable, Set(NotchVisualizerStyle.allCases), "a style no mood can reach would never appear in auto")
+    func testEveryStyleWinsForSomeKindOfMusic() {
+        var winners = Set<NotchVisualizerStyle>()
+        let characters: [MoodAnalyzer.Character] = [.driving, .airy, .mellow, .busy]
+        let textures: [ArtworkProfile.Texture?] = [nil, .sharp, .painterly, .smooth, .grainy]
+        for c in characters { for bpm in [nil, 70.0, 100.0, 150.0] { for t in textures { for lifted in [false, true] {
+            winners.insert(StyleScorer.best(.init(character: c, bpm: bpm, texture: t, lifted: lifted)))
+        } } } }
+        XCTAssertEqual(winners, Set(NotchVisualizerStyle.allCases), "a style that can never win would never be seen")
+    }
+
+    func testTheSameSongAlwaysGetsTheSameStyleAndOnlyAllowedOnesAreUsed() {
+        let input = StyleScorer.Input(character: .busy, bpm: 128, texture: .grainy)
+        XCTAssertEqual(StyleScorer.best(input), StyleScorer.best(input))
+        let allowed: [NotchVisualizerStyle] = [.wave, .liquid]
+        XCTAssertTrue(allowed.contains(StyleScorer.best(input, allowed: allowed)))
+        XCTAssertEqual(StyleScorer.best(input, allowed: []), StyleScorer.best(input), "an empty list means everything")
+    }
+
+    func testTempoAndCoverChangeTheChoice() {
+        let slow = StyleScorer.best(.init(character: .mellow, bpm: 70, texture: .painterly))
+        let fast = StyleScorer.best(.init(character: .driving, bpm: 150, texture: .sharp))
+        XCTAssertNotEqual(slow, fast)
+        XCTAssertTrue(StyleScorer.punchy.contains(fast))
+        let calm = StyleScorer.Input(character: .airy, bpm: 100, texture: .smooth)
+        var lifted = calm
+        lifted.lifted = true
+        XCTAssertGreaterThan(StyleScorer.score(.bars, lifted), StyleScorer.score(.bars, calm), "after a drop punchy styles score higher")
+        XCTAssertLessThan(StyleScorer.score(.wave, lifted), StyleScorer.score(.wave, calm), "and soft ones lower")
+    }
+
+    func testSongMemoryRemembersReplacesAndKeepsOnlyTheNewest() {
+        let key = SongStyleMemory.key(title: " Hello ", artist: "Adele")
+        XCTAssertEqual(key, "hello — adele")
+        var entries = SongStyleMemory.remember([], key: key, style: .liquid)
+        XCTAssertEqual(SongStyleMemory.lookup(entries, key: key), .liquid)
+        entries = SongStyleMemory.remember(entries, key: key, style: .bars)
+        XCTAssertEqual(entries.count, 1, "a song has one entry")
+        XCTAssertEqual(SongStyleMemory.lookup(entries, key: key), .bars)
+        XCTAssertNil(SongStyleMemory.lookup(entries, key: "other"))
+        for i in 0..<(SongStyleMemory.capacity + 20) { entries = SongStyleMemory.remember(entries, key: "song \(i)", style: .dots) }
+        XCTAssertEqual(entries.count, SongStyleMemory.capacity)
+        XCTAssertNil(SongStyleMemory.lookup(entries, key: key), "the oldest are dropped")
+        XCTAssertEqual(SongStyleMemory.remember([], key: "", style: .bars), [], "an unknown song isn't remembered")
+        XCTAssertNil(SongStyleMemory.lookup(["x\tpulseRings"], key: "x"), "a style that no longer exists is ignored")
     }
 }
 
