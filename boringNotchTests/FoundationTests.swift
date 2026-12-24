@@ -978,3 +978,88 @@ final class AutoQualityTests: XCTestCase {
         XCTAssertEqual(PCQuality(wire: "auto"), .balanced)
     }
 }
+
+final class HomeWidgetsTests: XCTestCase {
+    private func p(_ kind: WidgetKind, _ size: WidgetSize) -> WidgetPlacement { .init(kind: kind, size: size) }
+
+    func testTheOldDefaultStillFits() {
+        let list = HomeWidgets.migrated(order: HomeModule.allCases, calendar: true, mirror: false)
+        XCTAssertEqual(list, [p(.music, .medium), p(.calendar, .medium)])
+        XCTAssertTrue(HomeWidgets.fits(list))
+    }
+
+    func testMigrationDropsWhatWasOffAndShrinksToFit() {
+        XCTAssertEqual(HomeWidgets.migrated(order: HomeModule.allCases, calendar: false, mirror: false), [p(.music, .medium)])
+        let crowded = HomeWidgets.migrated(order: HomeModule.allCases, calendar: true, mirror: true)
+        XCTAssertEqual(Set(crowded.map(\.kind)), [.music, .calendar, .mirror], "nothing is lost, things get smaller")
+        XCTAssertTrue(HomeWidgets.fits(crowded))
+        let reordered = HomeWidgets.migrated(order: [.calendar, .music, .mirror], calendar: true, mirror: false)
+        XCTAssertEqual(reordered.map(\.kind), [.calendar, .music])
+    }
+
+    func testAddingNeedsRoomAndPicksTheSmallestSizeThatFits() {
+        let full = [p(.music, .medium), p(.calendar, .medium)]
+        XCTAssertNil(HomeWidgets.sizeForAdding(.tool("search"), to: full), "no room: the gallery greys it out")
+        XCTAssertEqual(HomeWidgets.sizeForAdding(.tool("search"), to: [p(.music, .small)]), .small)
+        XCTAssertNil(HomeWidgets.sizeForAdding(.music, to: full), "already there")
+        XCTAssertEqual(HomeWidgets.sizeForAdding(.calendar, to: []), .small, "the smallest allowed size comes first")
+    }
+
+    func testResizingGrowsThenWrapsAndNeverOverflows() {
+        var list = [p(.music, .small)]
+        list = HomeWidgets.resized(list, id: "music")
+        XCTAssertEqual(list[0].size, .medium)
+        list = HomeWidgets.resized(list, id: "music")
+        XCTAssertEqual(list[0].size, .large)
+        list = HomeWidgets.resized(list, id: "music")
+        XCTAssertEqual(list[0].size, .small, "wraps to the smallest")
+        // With a calendar next to it, large music doesn't fit, so it wraps instead.
+        var crowded = [p(.music, .medium), p(.calendar, .medium)]
+        crowded = HomeWidgets.resized(crowded, id: "music")
+        XCTAssertTrue(HomeWidgets.fits(crowded))
+        XCTAssertEqual(crowded[0].size, .small)
+    }
+
+    func testRemovingAnythingIsAllowedIncludingEverything() {
+        var list = [p(.music, .medium), p(.calendar, .medium)]
+        list = HomeWidgets.removed(list, id: "music")
+        list = HomeWidgets.removed(list, id: "calendar")
+        XCTAssertTrue(list.isEmpty)
+        XCTAssertEqual(HomeWidgets.totalWidth(list), 0)
+    }
+
+    func testDraggingReordersByMidpoints() {
+        let list = [p(.music, .small), p(.calendar, .small), p(.tool("search"), .small)]
+        // Music is 290 wide, calendar 150, the tool 96. Dragging the tool far left puts it first.
+        XCTAssertEqual(HomeWidgets.insertionIndex(dragging: "tool:search", centerX: 10, in: list), 0)
+        XCTAssertEqual(HomeWidgets.insertionIndex(dragging: "tool:search", centerX: 300, in: list), 1)
+        XCTAssertEqual(HomeWidgets.insertionIndex(dragging: "tool:search", centerX: 400, in: list), 2)
+        XCTAssertEqual(HomeWidgets.insertionIndex(dragging: "music", centerX: 560, in: list), 2)
+        XCTAssertEqual(HomeWidgets.moved(list, id: "tool:search", to: 0).map(\.id), ["tool:search", "music", "calendar"])
+    }
+
+    func testStoredListsAreRepaired() {
+        let bad = [p(.mirror, .large), p(.mirror, .small), p(.music, .large), p(.calendar, .medium)]
+        let fixed = HomeWidgets.repaired(bad)
+        XCTAssertEqual(fixed.filter { $0.kind == .mirror }.count, 1, "duplicates dropped")
+        XCTAssertTrue(HomeWidgets.fits(fixed))
+        XCTAssertTrue(fixed.allSatisfy { HomeWidgets.allowedSizes(for: $0.kind).contains($0.size) })
+    }
+
+    func testPresetsSavedBeforeWidgetsExistedStillDecode() throws {
+        let old = #"{"id":"x","name":"Old","homeOrder":["music","calendar"],"tabOrder":["home"],"defaultTab":"home","showCalendar":true,"showMirror":false,"compact":false}"#
+        let preset = try JSONDecoder().decode(LayoutPreset.self, from: Data(old.utf8))
+        XCTAssertNil(preset.widgets)
+        let withWidgets = LayoutPreset(id: "y", name: "New", homeOrder: [], tabOrder: [], defaultTab: .home, showCalendar: false, showMirror: false, compact: false,
+                                       widgets: [p(.music, .large)])
+        let back = try JSONDecoder().decode(LayoutPreset.self, from: JSONEncoder().encode(withWidgets))
+        XCTAssertEqual(back.widgets, [p(.music, .large)])
+    }
+
+    func testWidgetKindsRoundTripAsPlainStrings() throws {
+        let data = try JSONEncoder().encode(WidgetPlacement(kind: .tool("eyes"), size: .medium))
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"tool:eyes\""))
+        XCTAssertEqual(WidgetKind.tool("eyes").toolID, "eyes")
+        XCTAssertNil(WidgetKind.music.toolID)
+    }
+}

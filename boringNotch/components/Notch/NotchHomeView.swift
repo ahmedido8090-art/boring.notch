@@ -619,11 +619,8 @@ struct NotchHomeView: View {
     }
 
     private var mainContent: some View {
-        HStack(alignment: .top, spacing: (shouldShowCamera && Defaults[.showCalendar]) ? 10 : 15) {
-            ForEach(modules) { module in
-                moduleView(module)
-            }
-        }
+        HomeWidgetStrip(camera: vm.camera, albumArtNamespace: albumArtNamespace,
+                        horizontalMediaGestureFeedback: horizontalMediaGestureFeedback, isHoveringMusicArea: $isHoveringMusicArea)
         .transition(.opacity)
         .blur(radius: vm.notchState == .closed ? 30 : 0)
     }

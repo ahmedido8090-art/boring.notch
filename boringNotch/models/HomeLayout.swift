@@ -68,21 +68,23 @@ struct LayoutPreset: Codable, Equatable, Identifiable, Defaults.Serializable {
     var showCalendar: Bool
     var showMirror: Bool
     var compact: Bool
+    /// The widget row. Optional so presets saved before widgets existed still decode (they use the old module fields).
+    var widgets: [WidgetPlacement]?
 
     static let standard = LayoutPreset(
         id: "standard", name: String(localized: "Standard"),
         homeOrder: HomeModule.allCases, tabOrder: NotchTab.allCases, defaultTab: .home,
-        showCalendar: true, showMirror: true, compact: false)
+        showCalendar: true, showMirror: true, compact: false, widgets: nil)
 
     static let listening = LayoutPreset(
         id: "listening", name: String(localized: "Listening"),
         homeOrder: [.music, .calendar, .mirror], tabOrder: [.home, .shelf, .tasks, .search], defaultTab: .home,
-        showCalendar: false, showMirror: false, compact: false)
+        showCalendar: false, showMirror: false, compact: false, widgets: nil)
 
     static let work = LayoutPreset(
         id: "work", name: String(localized: "Work"),
         homeOrder: [.calendar, .music, .mirror], tabOrder: [.tasks, .home, .shelf, .search], defaultTab: .tasks,
-        showCalendar: true, showMirror: false, compact: false)
+        showCalendar: true, showMirror: false, compact: false, widgets: nil)
 
     static let builtIn: [LayoutPreset] = [.standard, .listening, .work]
 }

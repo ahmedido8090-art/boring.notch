@@ -47,6 +47,31 @@ struct BoringHeader: View {
                              accent: coordinator.binding(for: vm.screenUUID).accent
                         )
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    } else if coordinator.isEditingLayout {
+                        Button(action: { withAnimation(NotchAccessibility.animation(.smooth)) { coordinator.setEditingLayout(false) } }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                Text("Done").font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Capsule().fill(Color.effectiveAccent))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .accessibilityLabel("Done editing")
+                        Button(action: { withAnimation(NotchAccessibility.animation(.smooth)) { coordinator.showWidgetGallery.toggle() } }) {
+                            Capsule()
+                                .fill(coordinator.showWidgetGallery ? Color.effectiveAccent : .black)
+                                .frame(width: 30, height: 30)
+                                .overlay {
+                                    Image(systemName: coordinator.showWidgetGallery ? "xmark" : "plus")
+                                        .foregroundColor(.white)
+                                        .imageScale(.medium)
+                                }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .accessibilityLabel(coordinator.showWidgetGallery ? "Close the widget gallery" : "Add widgets")
                     } else {
                         if Defaults[.showMirror] && coordinator.currentView == .home {
                             Button(action: {
@@ -77,6 +102,21 @@ struct BoringHeader: View {
                             }
                             .buttonStyle(PlainButtonStyle())
                             .help("Find \(device.name) in Find My")
+                        }
+                        if !Defaults[.compactMode] {
+                            Button(action: { withAnimation(NotchAccessibility.animation(.smooth)) { coordinator.setEditingLayout(true) } }) {
+                                Capsule()
+                                    .fill(.black)
+                                    .frame(width: 30, height: 30)
+                                    .overlay {
+                                        Image(systemName: "pencil")
+                                            .foregroundColor(.white)
+                                            .imageScale(.medium)
+                                    }
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .help("Edit the notch")
+                            .accessibilityLabel("Edit the notch")
                         }
                         if Defaults[.settingsIconInNotch] {
                             Button(action: {

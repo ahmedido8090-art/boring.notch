@@ -55,70 +55,13 @@ struct ToolsPanelView: View {
     }
 
     /// A few words under the title for buttons that show state.
-    private func state(of tool: NotchTool) -> String? {
-        guard NotchToolCatalog.isLive(tool) else { return String(localized: "Off") }
-        switch tool.id {
-        case "low-power": return battery.isInLowPowerMode ? String(localized: "On") : String(localized: "Off")
-        case "night", "haptics", "sounds", "privacy": return String(localized: "On")
-        case "watch": return watch.isRunning ? Defaults[.watchPairingCode] : nil
-        case "pc":
-            switch pc.state {
-            case .connected: return pc.roundTripMs.map { String(localized: "Connected · \(Int($0.rounded())) ms") } ?? String(localized: "Connected")
-            case .connecting: return String(localized: "Connecting…")
-            case .paused: return String(localized: "Paused")
-            case .notPaired: return String(localized: "Not paired")
-            case .off: return String(localized: "Off")
-            case .failed: return String(localized: "Can't reach it")
-            }
-        default: return nil
-        }
-    }
+    private func state(of tool: NotchTool) -> String? { NotchToolRunner.state(of: tool, battery: battery, watch: watch, pc: pc) }
 
     private func tapped(_ tool: NotchTool) {
-        note = nil
-        let wasLive = NotchToolCatalog.isLive(tool)
-        if NotchToolCatalog.enablesFeatureFirst(tool), let feature = tool.feature {
-            feature.setEnabled(true)
-            WatchBridge.shared.refresh()
-            EyeBreakManager.shared.refresh()
-            PresenceDimmer.shared.refresh()
-            note = String(localized: "\(feature.title) is on")
-            // Features that need setup open their settings instead of failing silently.
-            if tool.id == "to-phone", !HelperScripts.isValidRecipient(Defaults[.selfMessageRecipient]) { return openSettings(.extras) }
-            if tool.id == "privacy" { return openSettings(.comfort) }
-            if tool.id == "watch" { return openSettings(.watch) }
-        }
-        switch tool.action {
-        case .command(let kind):
-            model.run(SearchCommand(kind: kind, title: tool.title, symbol: tool.symbol))
-        case .openTab(let tab):
-            withAnimation(NotchAccessibility.animation(.smooth)) { BoringViewCoordinator.shared.currentView = tab.notchView }
-        case .settings(let tab):
-            openSettings(tab)
-        case .toggle:
-            if let feature = tool.feature {
-                feature.setEnabled(!wasLive)
-                NightModeClock.shared.refresh()
-                note = wasLive ? String(localized: "\(tool.title) off") : String(localized: "\(tool.title) on")
-            }
-        case .openPC:
-            switch pc.state {
-            case .off, .notPaired, .failed: openSettings(.pc)
-            default: withAnimation(.smooth(duration: 0.25)) { showPC = true }
-            }
-        case .eyeBreakNow:
-            EyeBreakManager.shared.preview()
-        case .lowPowerMode:
-            Task {
-                let outcome = await LowPowerModeControl.set(enabled: !battery.isInLowPowerMode)
-                if case .failed(let reason) = outcome { model.flash = reason }
-            }
-        }
+        NotchToolRunner.run(tool, model: model, battery: battery, pc: pc,
+                            note: { note = $0 }, showPC: { withAnimation(.smooth(duration: 0.25)) { showPC = true } })
     }
 
-    private func openSettings(_ tab: SettingsTab) {
-        SettingsWindowController.shared.show(tab: tab)
-    }
 }
 
 private struct ToolTile: View {

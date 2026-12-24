@@ -15,6 +15,7 @@ struct LayoutSettingsView: View {
     @Default(.defaultTab) private var defaultTab
     @Default(.customLayoutPresets) private var customPresets
     @Default(.showCalendar) private var showCalendar
+    @Default(.homeWidgets) private var storedWidgets
     @Default(.showMirror) private var showMirror
     @Default(.compactMode) private var compact
     @State private var newName = ""
@@ -25,12 +26,20 @@ struct LayoutSettingsView: View {
 
     private var current: LayoutPreset {
         LayoutPreset(id: "current", name: "", homeOrder: HomeLayout.normalized(moduleOrder), tabOrder: HomeLayout.normalized(tabOrder),
-                     defaultTab: defaultTab, showCalendar: showCalendar, showMirror: showMirror, compact: compact)
+                     defaultTab: defaultTab, showCalendar: showCalendar, showMirror: showMirror, compact: compact, widgets: storedWidgets.map(HomeWidgets.repaired) ?? HomeWidgetsStore.current)
+    }
+
+    private func widgets(of preset: LayoutPreset) -> [WidgetPlacement] {
+        preset.widgets ?? HomeWidgets.migrated(order: preset.homeOrder, calendar: preset.showCalendar, mirror: preset.showMirror)
     }
 
     private func matches(_ preset: LayoutPreset) -> Bool {
         var a = current; a.id = preset.id; a.name = preset.name
         var b = preset; b.homeOrder = HomeLayout.normalized(b.homeOrder); b.tabOrder = HomeLayout.normalized(b.tabOrder)
+        a.widgets = HomeWidgets.repaired(a.widgets ?? []); b.widgets = HomeWidgets.repaired(widgets(of: preset))
+        // Calendar and mirror switches follow the widgets, so they are not compared separately.
+        a.showCalendar = false; b.showCalendar = false; a.showMirror = false; b.showMirror = false
+        a.homeOrder = []; b.homeOrder = []
         return a == b
     }
 
@@ -61,23 +70,20 @@ struct LayoutSettingsView: View {
             } header: {
                 Text("Presets")
             } footer: {
-                HelpText("A preset keeps the module order, tab order, opening tab and which modules are on. Save the current arrangement to come back to it.")
+                HelpText("A preset keeps the widgets and their sizes, the tab order, the opening tab and compact mode. Save the current arrangement to come back to it.")
             }
 
             Section {
-                ForEach(moduleOrder.isEmpty ? HomeModule.allCases : HomeLayout.normalized(moduleOrder)) { module in
-                    reorderRow(symbol: module.symbol, title: module.title, items: HomeLayout.normalized(moduleOrder), item: module) { moduleOrder = $0 } trailing: {
-                        switch module {
-                        case .music: Text("Always on").font(.caption).foregroundStyle(.secondary)
-                        case .calendar: Toggle("", isOn: $showCalendar).labelsHidden()
-                        case .mirror: Toggle("", isOn: $showMirror).labelsHidden()
-                        }
+                HStack(spacing: 10) {
+                    Image(systemName: "pencil.circle.fill").font(.title2).foregroundStyle(Color.effectiveAccent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Edit the notch itself").font(.headline)
+                        Text("Open the notch and tap the pencil beside the gear. Drag widgets to move them, use the badges to resize or remove them, and press + to add more, including Tools buttons and your PC.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } header: {
                 Text("Home tab")
-            } footer: {
-                HelpText("Left to right, top of this list first. The mirror only appears while the camera is available.")
             }
 
             Section {
@@ -92,7 +98,7 @@ struct LayoutSettingsView: View {
             } header: {
                 Text("Tabs")
             } footer: {
-                HelpText("Tabs whose feature is switched off don't appear. If the tab you open on isn't available, Home is used.")
+                HelpText("Tabs whose feature is switched off, or that you removed in edit mode, don't appear (press + in edit mode to bring one back). If the tab you open on isn't available, Home is used.")
             }
 
             Section {
@@ -107,7 +113,7 @@ struct LayoutSettingsView: View {
         .confirmationDialog("Go back to the standard layout?", isPresented: $confirmingReset) {
             Button("Reset", role: .destructive) { apply(.standard) }
         } message: {
-            Text("Module order, tab order, the opening tab and the calendar, mirror and compact switches return to their defaults. Presets you saved are kept.")
+            Text("The widgets, tab order, the opening tab and the compact switch return to their defaults. Presets you saved are kept.")
         }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) {
@@ -134,10 +140,10 @@ struct LayoutSettingsView: View {
 
     private func apply(_ preset: LayoutPreset) {
         moduleOrder = HomeLayout.normalized(preset.homeOrder)
+        HomeWidgetsStore.save(widgets(of: preset))
+        Defaults[.hiddenTabs] = []
         tabOrder = HomeLayout.normalized(preset.tabOrder)
         defaultTab = preset.defaultTab
-        showCalendar = preset.showCalendar
-        showMirror = preset.showMirror
         compact = preset.compact
     }
 

@@ -138,6 +138,10 @@ The Watch app is the `BoringNotchWatch` target. Turn on **Settings → Extras �
 
 It talks to the Mac over plain HTTP on the local network, because watchOS does not allow Bonjour or raw sockets for this kind of app. The Mac answers only requests that carry the pairing code, and five wrong codes lock pairing for five minutes. Only what's playing and those three controls are exposed.
 
+### Edit the notch
+
+Tap the pencil in the open notch (beside the gear): widgets wiggle, each gets a remove badge and a size button, drag to reorder, and the gear becomes a + that lists everything you can add. Tabs can be dragged and removed the same way. Presets in Settings → Layout save and restore the whole arrangement.
+
 ### My PC (Windows companion)
 
 Settings → My PC pairs the Mac with a small Windows companion (`companion/windows`, Python) over your local network. Once paired:

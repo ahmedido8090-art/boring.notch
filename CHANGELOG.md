@@ -11,6 +11,8 @@ Each release has a heading `## <version>` followed by bullet points. Release not
 - Five new visualizer styles (radial fan, mirror, oscilloscope, sparks, LED stack), all available to auto style, and a cross-fade between tracks.
 - Video and podcast awareness: skip buttons, time left and when it ends.
 - Offline lyrics: download lyrics for your Apple Music library ahead of time.
+- Edit the notch in place: the pencil beside the gear turns on edit mode. Drag widgets to move them, resize or remove them with their badges, and press + to add more (music, calendar, mirror, My PC, any Tools button, or a tab you removed). Tabs can be reordered and removed too. Settings → Layout keeps the presets.
+- My PC: tap it in Tools for a card with the screen, files, power, quality and sharing; Auto quality follows your network; copied pictures are shared too, and the PC window keeps a clipboard history.
 - My PC: pair with a Windows companion to see and control each other's screens (with sound), share copied text, and lock, sleep, restart or shut down the other machine.
 - Walk-away dimming now uses the camera and a screen layer, and auto style weighs tempo and cover art and remembers each song.
 - Clipboard action chips (call, map, track a parcel, add to Calendar), image compress and strip-metadata, Quick Look on downloads, open the shelf by dragging.
