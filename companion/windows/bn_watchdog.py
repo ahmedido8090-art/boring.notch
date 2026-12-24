@@ -1,7 +1,7 @@
 """Carries out a companion update. Standard library only, and not itself replaced by updates.
 
 bn_update.py hands over a plan (plan.json) and exits. This waits for it to be gone, puts the new files in place, starts
-the new companion and waits for it to say it is up (ready.json with its pid and build). If it never does, the old files
+the new companion and waits for it to say it is up (ready.json with its build, written after this started it). If it never does, the old files
 are put back and the old companion is started again, so a bad update can't leave the PC without a companion.
 """
 import json
@@ -60,14 +60,16 @@ def copy_in(source, target, names):
         os.replace(tmp, target / name)
 
 
-def wait_ready(plan, proc, build, seconds):
+def wait_ready(plan, proc, build, seconds, since):
+    """The new companion writes ready.json (its build and the time) once it is listening. Not matched by process id: on
+    Windows a venv's pythonw.exe is a launcher that starts the real Python as a child, so the ids differ."""
     deadline = time.time() + seconds
     while time.time() < deadline:
         if proc.poll() is not None:
             return False
         try:
             ready = json.loads(Path(plan["ready"]).read_text(encoding="utf-8"))
-            if ready.get("pid") == proc.pid and ready.get("build") == build:
+            if ready.get("build") == build and ready.get("t", 0) >= since:
                 return True
         except (OSError, ValueError):
             pass
@@ -103,8 +105,9 @@ def main(plan_path):
             shutil.copyfile(app / name, backup / name)
         Path(plan["ready"]).unlink(missing_ok=True)
         copy_in(staged, app, new_names)
+        started = time.time()
         proc = start(plan)
-        if wait_ready(plan, proc, plan["build"], plan.get("wait", 45)):
+        if wait_ready(plan, proc, plan["build"], plan.get("wait", 45), started):
             say(plan, "new companion is up")
             return result(plan, "ok")
         reason = "exited" if proc.poll() is not None else "no answer"
