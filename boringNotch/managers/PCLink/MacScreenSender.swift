@@ -54,8 +54,8 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else { return }
-            // Scaled to fit 1080 tall: sharp enough to read, light enough to send at 60 pictures a second.
-            let scale = min(1, 1080.0 / Double(display.height))
+            // Up to 1440 tall: the PC's 1080p screen then shrinks it, which keeps small text crisp.
+            let scale = min(1, 1440.0 / Double(display.height))
             let width = Int((Double(display.width) * scale / 2).rounded()) * 2
             let height = Int((Double(display.height) * scale / 2).rounded()) * 2
             displayFrame = display.frame
@@ -65,6 +65,9 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
             config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
             config.showsCursor = true
+            // Say which colours these are, so the PC's player doesn't guess (untagged video looks washed out).
+            config.colorSpaceName = CGColorSpace.sRGB
+            config.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
             config.queueDepth = 3
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let stream = SCStream(filter: filter, configuration: config, delegate: self)
@@ -91,7 +94,11 @@ final class MacScreenSender: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
         set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
         set(kVTCompressionPropertyKey_ExpectedFrameRate, 60 as CFNumber)
-        set(kVTCompressionPropertyKey_AverageBitRate, 10_000_000 as CFNumber)
+        set(kVTCompressionPropertyKey_AverageBitRate, 24_000_000 as CFNumber)
+        set(kVTCompressionPropertyKey_DataRateLimits, [24_000_000 / 8 * 2, 1] as CFArray)
+        set(kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2)
+        set(kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2)
+        set(kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2)
         set(kVTCompressionPropertyKey_MaxKeyFrameInterval, 120 as CFNumber)
         set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 2 as CFNumber)
         VTCompressionSessionPrepareToEncodeFrames(session)

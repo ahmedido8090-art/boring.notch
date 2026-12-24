@@ -116,7 +116,7 @@ class MacViewer:
             # at 60. Telling it the real rate and to follow the clock of the arriving data keeps it live.
             cmd = [str(FFPLAY), "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer+discardcorrupt", "-flags", "low_delay",
                    "-framedrop", "-sync", "ext", "-probesize", "32", "-analyzeduration", "0", "-framerate", "60",
-                   "-window_title", "My Mac", "-x", "1280", "-y", "800", "-f", "h264", "-i", "pipe:0"]
+                   "-window_title", "My Mac", "-x", "1600", "-y", "1000", "-f", "h264", "-i", "pipe:0"]
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000)
             self.pictures = 0
         threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
