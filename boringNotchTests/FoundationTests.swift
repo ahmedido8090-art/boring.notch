@@ -1149,3 +1149,53 @@ final class PCUpdateTests: XCTestCase {
         XCTAssertTrue(files.isEmpty || (files["bn_companion.py"] != nil && files["bn_link.py"] != nil && files["bn_watchdog.py"] == nil))
     }
 }
+
+final class PresenceTrackerTests: XCTestCase {
+    private let face = Sighting(face: 0.3, body: false)
+    private let body = Sighting(face: nil, body: true)
+
+    func testOneMissedPictureIsNotAbsence() {
+        var tracker = PresenceTracker(startedAt: 0)
+        tracker.record(face, at: 1)
+        tracker.record(.nothing, at: 1.5)
+        tracker.record(.nothing, at: 2)
+        XCTAssertEqual(tracker.noFaceFor(at: 2), 0, "a second or so of nothing is still 'here'")
+        XCTAssertNotNil(tracker.smoothedWidth)
+    }
+
+    func testAbsenceStartsOnlyAfterTheGraceAndCountsFromThere() {
+        var tracker = PresenceTracker(startedAt: 0)
+        tracker.record(face, at: 1)
+        for t in stride(from: 1.5, through: 6, by: 0.5) { tracker.record(.nothing, at: t) }
+        XCTAssertNil(tracker.smoothedWidth)
+        XCTAssertEqual(tracker.noFaceFor(at: 10), 10 - 4.5, accuracy: 0.51, "the timer started when the grace ran out")
+    }
+
+    func testABodyCountsAsHereAndKeepsTheLastDistance() {
+        var tracker = PresenceTracker(startedAt: 0)
+        tracker.record(face, at: 1)
+        let width = tracker.smoothedWidth
+        for t in stride(from: 2.0, through: 30, by: 0.5) { tracker.record(body, at: t) }
+        XCTAssertEqual(tracker.noFaceFor(at: 30), 0)
+        XCTAssertEqual(tracker.smoothedWidth, width)
+    }
+
+    func testSeeingAFaceAgainEndsAbsenceAndInputCountsToo() {
+        var tracker = PresenceTracker(startedAt: 0)
+        for t in stride(from: 0.5, through: 10, by: 0.5) { tracker.record(.nothing, at: t) }
+        XCTAssertGreaterThan(tracker.noFaceFor(at: 10), 0)
+        tracker.record(face, at: 10.5)
+        XCTAssertEqual(tracker.noFaceFor(at: 11), 0)
+        for t in stride(from: 11.0, through: 20, by: 0.5) { tracker.record(.nothing, at: t) }
+        tracker.youAreHere(at: 20.5)
+        XCTAssertEqual(tracker.noFaceFor(at: 21), 0)
+    }
+
+    func testSummaryCoversTheLastTwentyPictures() {
+        var tracker = PresenceTracker(startedAt: 0)
+        for i in 0..<30 { tracker.record(i % 3 == 0 ? .nothing : (i % 3 == 1 ? face : body), at: Double(i) * 0.5) }
+        let s = tracker.summary
+        XCTAssertEqual(s.face + s.body + s.nothing, 20)
+        XCTAssertGreaterThan(s.face, 0)
+    }
+}

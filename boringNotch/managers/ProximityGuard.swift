@@ -47,22 +47,81 @@ enum PresenceDimming {
     static func overlayAlpha(for factor: Double) -> Double { min(0.95, max(0, 1 - factor)) }
 }
 
-/// Looks at the camera about twice a second and reports the largest face's width, or nil. Runs off the main thread.
-private final class FaceSampler: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    private let onResult: @Sendable (Double?) -> Void
-    private var lastSample = -Double.infinity
-    private let request = VNDetectFaceRectanglesRequest()
+/// What one camera picture showed: the widest face (as a fraction of the picture), and whether a person's upper body was seen when no face was.
+struct Sighting: Equatable, Sendable {
+    var face: Double?
+    var body: Bool
+    static let nothing = Sighting(face: nil, body: false)
+}
 
-    init(onResult: @escaping @Sendable (Double?) -> Void) { self.onResult = onResult }
+/// Remembers the last few pictures so one missed picture can't mean "gone". A face or a body counts as someone being there;
+/// only a few seconds of nothing starts the away timer. Pure.
+struct PresenceTracker {
+    /// How long nothing may be seen before it counts as nobody being there.
+    static let grace: TimeInterval = 3.5
+    private(set) var smoothedWidth: Double?
+    private(set) var lastSeen: TimeInterval
+    private(set) var absentSince: TimeInterval?
+    /// DIAGNOSTIC (G): the last 20 pictures' outcomes, for the line in Settings. Remove together with `summary` when the tuning is done.
+    private(set) var recent: [Sighting] = []
+
+    init(startedAt: TimeInterval) { lastSeen = startedAt }
+
+    mutating func record(_ sighting: Sighting, at now: TimeInterval) {
+        recent.append(sighting)
+        if recent.count > 20 { recent.removeFirst() }
+        if let face = sighting.face {
+            lastSeen = now
+            absentSince = nil
+            smoothedWidth = PresenceDimming.smooth(previous: smoothedWidth, reading: face)
+        } else if sighting.body {
+            // Looking down, turned away, glasses glare: someone is there, but the distance isn't known, so the last one holds.
+            lastSeen = now
+            absentSince = nil
+        } else if now - lastSeen >= Self.grace {
+            if absentSince == nil { absentSince = now }
+            smoothedWidth = nil
+        }
+    }
+
+    /// Used the keyboard or mouse: you are here.
+    mutating func youAreHere(at now: TimeInterval) {
+        lastSeen = now
+        absentSince = nil
+    }
+
+    func noFaceFor(at now: TimeInterval) -> TimeInterval { absentSince.map { now - $0 } ?? 0 }
+
+    /// DIAGNOSTIC (G): how many of the last 20 pictures showed a face, only a body, or nothing.
+    var summary: (face: Int, body: Int, nothing: Int) {
+        (recent.filter { $0.face != nil }.count, recent.filter { $0.face == nil && $0.body }.count, recent.filter { $0.face == nil && !$0.body }.count)
+    }
+}
+
+/// Looks at the camera about twice a second and reports what it saw. Runs off the main thread.
+private final class FaceSampler: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let onResult: @Sendable (Sighting) -> Void
+    private var lastSample = -Double.infinity
+    private let faceRequest = VNDetectFaceRectanglesRequest()
+    private let bodyRequest: VNDetectHumanRectanglesRequest = {
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = true
+        return request
+    }()
+
+    init(onResult: @escaping @Sendable (Sighting) -> Void) { self.onResult = onResult }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let now = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
         guard now - lastSample >= 0.5 else { return }
         lastSample = now
         let handler = VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:])
-        guard (try? handler.perform([request])) != nil else { return }
-        let widest = (request.results ?? []).map { $0.boundingBox.width }.max()
-        onResult(widest.map(Double.init))
+        guard (try? handler.perform([faceRequest])) != nil else { return }
+        let widest = (faceRequest.results ?? []).map { $0.boundingBox.width }.max()
+        // The body is only looked for when no face was found: it costs more, and the face is the better signal.
+        var body = false
+        if widest == nil, (try? handler.perform([bodyRequest])) != nil { body = !(bodyRequest.results ?? []).isEmpty }
+        onResult(Sighting(face: widest.map(Double.init), body: body))
     }
 }
 
@@ -77,18 +136,28 @@ final class PresenceDimmer: ObservableObject {
     @Published private(set) var cameraAuthorized = false
     @Published private(set) var calibrating = false
     @Published private(set) var calibrationFailed = false
+    /// DIAGNOSTIC (G): "face 17 · body 2 · nothing 1" over the last 20 pictures, shown in Settings. Remove with `PresenceTracker.summary`.
+    @Published private(set) var diagnostic: String?
     private var calibrationEnds: Date?
     private var calibrationSamples: [Double] = []
 
     /// Input idle time before the camera starts watching.
     static let idleBeforeWatching: TimeInterval = 15
+    /// After you start using the Mac again the camera stays on this long before resting, so a short pause doesn't switch it off and on.
+    static let cameraLinger: TimeInterval = 8
+    /// The first pictures after the camera starts are dark while it sets its exposure.
+    static let warmUp: TimeInterval = 1.5
 
     private var timer: Timer?
+    /// Non-nil while the camera is running.
     private var session: AVCaptureSession?
-    private var sampler: FaceSampler?
+    /// Kept after the camera rests, so starting again reuses it instead of building it anew.
+    private var cachedSession: AVCaptureSession?
+    private var cachedSampler: FaceSampler?
     private let queue = DispatchQueue(label: "presence.camera")
-    private var smoothedWidth: Double?
-    private var noFaceSince: Date?
+    private var tracker: PresenceTracker?
+    private var warmUpUntil: TimeInterval = 0
+    private var activeSince: TimeInterval?
     private var asleep = false
     private var overlays: [ObjectIdentifier: NSWindow] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -161,9 +230,10 @@ final class PresenceDimmer: ObservableObject {
     /// Back to full brightness with the camera off.
     private func reset() {
         stopCamera()
-        smoothedWidth = nil
-        noFaceSince = nil
+        tracker = nil
+        activeSince = nil
         lastFaceWidth = nil
+        diagnostic = nil
         if dimFactor != 1 { dimFactor = 1 }
         applyOverlay(instant: true)
     }
@@ -175,13 +245,12 @@ final class PresenceDimmer: ObservableObject {
             if Date() >= ends { finishCalibration() }
             return
         }
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let now = ProcessInfo.processInfo.systemUptime
+        // Any input at all brings the screen back at once; only deliberate input (keys, clicks, scrolling) counts as using the Mac.
+        let anyIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        let usingIdle = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? anyIdle
         guard !asleep, cameraAuthorized else {
-            if dimFactor != 1 || cameraRunning { reset() }
-            return
-        }
-        // Using the keyboard or mouse means you are here: full brightness at once, and the camera rests.
-        if idle < Self.idleBeforeWatching {
             if dimFactor != 1 || cameraRunning { reset() }
             return
         }
@@ -190,11 +259,25 @@ final class PresenceDimmer: ObservableObject {
             if dimFactor != 1 || cameraRunning { reset() }
             return
         }
+        if anyIdle < 1.5, dimFactor != 1 {
+            dimFactor = 1
+            applyOverlay(instant: true)
+            tracker?.youAreHere(at: now)   // a fresh start: it must not dim again at the next tick
+        }
+        if usingIdle < Self.idleBeforeWatching {
+            // Using the Mac: no dimming. If the camera is on it stays a little longer in case you stop again, then rests.
+            tracker?.youAreHere(at: now)
+            guard cameraRunning else { return }
+            let since = activeSince ?? now
+            activeSince = since
+            if now - since >= Self.cameraLinger { reset() }
+            return
+        }
+        activeSince = nil
         if session == nil { startCamera() }
-        let seconds = noFaceSince.map { Date().timeIntervalSince($0) } ?? 0
         let near = Defaults[.proximityNearFaceWidth]
         let target = PresenceDimming.factor(
-            faceWidth: smoothedWidth, noFaceFor: seconds, near: near > 0 ? near : 0.25,
+            faceWidth: tracker?.smoothedWidth, noFaceFor: tracker?.noFaceFor(at: now) ?? 0, near: near > 0 ? near : 0.25,
             awayAfter: Defaults[.proximityAwaySeconds], floor: Defaults[.proximityDimLevel], previous: dimFactor)
         if abs(target - dimFactor) > 0.005 {
             dimFactor = target
@@ -210,20 +293,28 @@ final class PresenceDimmer: ObservableObject {
     }
 
     private func startCamera() {
-        guard let device = Self.cameraDevice(), let input = try? AVCaptureDeviceInput(device: device) else { return }
-        let session = AVCaptureSession()
-        session.sessionPreset = .low
-        let output = AVCaptureVideoDataOutput()
-        output.alwaysDiscardsLateVideoFrames = true
-        let sampler = FaceSampler { [weak self] width in
-            Task { @MainActor in self?.received(width) }
+        if cachedSession == nil {
+            guard let device = Self.cameraDevice(), let input = try? AVCaptureDeviceInput(device: device) else { return }
+            let session = AVCaptureSession()
+            // A face is only a few dozen pixels wide in the smallest preset, which is too little to find reliably.
+            session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
+            let output = AVCaptureVideoDataOutput()
+            output.alwaysDiscardsLateVideoFrames = true
+            let sampler = FaceSampler { [weak self] sighting in
+                Task { @MainActor in self?.received(sighting) }
+            }
+            output.setSampleBufferDelegate(sampler, queue: queue)
+            guard session.canAddInput(input), session.canAddOutput(output) else { return }
+            session.addInput(input)
+            session.addOutput(output)
+            cachedSession = session
+            cachedSampler = sampler
         }
-        output.setSampleBufferDelegate(sampler, queue: queue)
-        guard session.canAddInput(input), session.canAddOutput(output) else { return }
-        session.addInput(input)
-        session.addOutput(output)
+        guard let session = cachedSession else { return }
         self.session = session
-        self.sampler = sampler
+        let now = ProcessInfo.processInfo.systemUptime
+        tracker = PresenceTracker(startedAt: now)
+        warmUpUntil = now + Self.warmUp
         cameraRunning = true
         queue.async { session.startRunning() }
     }
@@ -231,25 +322,23 @@ final class PresenceDimmer: ObservableObject {
     private func stopCamera() {
         guard let session else { return }
         self.session = nil
-        sampler = nil
         cameraRunning = false
         queue.async { session.stopRunning() }
     }
 
-    private func received(_ width: Double?) {
+    private func received(_ sighting: Sighting) {
         guard session != nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= warmUpUntil else { return }
         if calibrating {
-            if let width { calibrationSamples.append(width) }
+            if let width = sighting.face { calibrationSamples.append(width) }
             return
         }
-        if let width {
-            noFaceSince = nil
-            lastFaceWidth = width
-            smoothedWidth = PresenceDimming.smooth(previous: smoothedWidth, reading: width)
-        } else {
-            if noFaceSince == nil { noFaceSince = Date() }
-            smoothedWidth = nil
-            lastFaceWidth = nil
+        tracker?.record(sighting, at: now)
+        lastFaceWidth = sighting.face
+        // DIAGNOSTIC (G)
+        if let summary = tracker?.summary {
+            diagnostic = "Last \(summary.face + summary.body + summary.nothing) checks: face \(summary.face) · body \(summary.body) · nothing \(summary.nothing)"
         }
     }
 

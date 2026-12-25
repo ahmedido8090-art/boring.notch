@@ -135,6 +135,10 @@ private struct ProximitySection: View {
                     Slider(value: $seconds, in: 5...120, step: 5)
                     Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
+                // DIAGNOSTIC (G): remove this line (and `PresenceDimmer.diagnostic`) when the tuning is done.
+                if let diagnostic = dimmer.diagnostic {
+                    Text(diagnostic).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 HStack {
                     Text(statusText).font(.caption).foregroundStyle(dimmer.dimFactor < 0.99 ? .orange : .secondary)
                     Spacer()
@@ -146,7 +150,7 @@ private struct ProximitySection: View {
         } header: {
             Text("Walk-away dimming")
         } footer: {
-            HelpText("The camera is on only while you haven't touched the Mac for 15 seconds, so its green light shows then. Pictures are looked at about twice a second to find a face and are never saved or sent anywhere. It stays off during video calls and while the screen is locked or asleep. The dimming layer is left out of screenshots and recordings. Press Calibrate once while sitting where you work to set what “close” means; until then a typical distance is assumed.")
+            HelpText("The camera is on only while you haven't touched the Mac for 15 seconds, so its green light shows then. Pictures are looked at about twice a second to find a face or a person sitting there, and are never saved or sent anywhere. A few seconds of seeing no one are needed before it counts as gone. It stays off during video calls and while the screen is locked or asleep. The dimming layer is left out of screenshots and recordings. Press Calibrate once while sitting where you work to set what “close” means; until then a typical distance is assumed.")
         }
         .onAppear { dimmer.refresh() }
     }
