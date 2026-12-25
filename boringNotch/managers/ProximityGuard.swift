@@ -297,7 +297,8 @@ final class PresenceDimmer: ObservableObject {
             guard let device = Self.cameraDevice(), let input = try? AVCaptureDeviceInput(device: device) else { return }
             let session = AVCaptureSession()
             // A face is only a few dozen pixels wide in the smallest preset, which is too little to find reliably.
-            session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
+            // 720p gives a face from further back (or turned) enough pixels; at two pictures a second the cost is small.
+            session.sessionPreset = [AVCaptureSession.Preset.hd1280x720, .vga640x480, .medium].first { session.canSetSessionPreset($0) } ?? .medium
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
             let sampler = FaceSampler { [weak self] sighting in
