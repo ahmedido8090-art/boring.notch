@@ -135,10 +135,6 @@ private struct ProximitySection: View {
                     Slider(value: $seconds, in: 5...120, step: 5)
                     Text("\(Int(seconds)) s").monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
-                // DIAGNOSTIC (G): remove this line (and `PresenceDimmer.diagnostic`) when the tuning is done.
-                if let diagnostic = dimmer.diagnostic {
-                    Text(diagnostic).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
                 HStack {
                     Text(statusText).font(.caption).foregroundStyle(dimmer.dimFactor < 0.99 ? .orange : .secondary)
                     Spacer()

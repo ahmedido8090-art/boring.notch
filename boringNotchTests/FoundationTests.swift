@@ -1190,12 +1190,4 @@ final class PresenceTrackerTests: XCTestCase {
         tracker.youAreHere(at: 20.5)
         XCTAssertEqual(tracker.noFaceFor(at: 21), 0)
     }
-
-    func testSummaryCoversTheLastTwentyPictures() {
-        var tracker = PresenceTracker(startedAt: 0)
-        for i in 0..<30 { tracker.record(i % 3 == 0 ? .nothing : (i % 3 == 1 ? face : body), at: Double(i) * 0.5) }
-        let s = tracker.summary
-        XCTAssertEqual(s.face + s.body + s.nothing, 20)
-        XCTAssertGreaterThan(s.face, 0)
-    }
 }

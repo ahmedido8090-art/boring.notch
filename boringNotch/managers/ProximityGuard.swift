@@ -62,14 +62,10 @@ struct PresenceTracker {
     private(set) var smoothedWidth: Double?
     private(set) var lastSeen: TimeInterval
     private(set) var absentSince: TimeInterval?
-    /// DIAGNOSTIC (G): the last 20 pictures' outcomes, for the line in Settings. Remove together with `summary` when the tuning is done.
-    private(set) var recent: [Sighting] = []
 
     init(startedAt: TimeInterval) { lastSeen = startedAt }
 
     mutating func record(_ sighting: Sighting, at now: TimeInterval) {
-        recent.append(sighting)
-        if recent.count > 20 { recent.removeFirst() }
         if let face = sighting.face {
             lastSeen = now
             absentSince = nil
@@ -91,11 +87,6 @@ struct PresenceTracker {
     }
 
     func noFaceFor(at now: TimeInterval) -> TimeInterval { absentSince.map { now - $0 } ?? 0 }
-
-    /// DIAGNOSTIC (G): how many of the last 20 pictures showed a face, only a body, or nothing.
-    var summary: (face: Int, body: Int, nothing: Int) {
-        (recent.filter { $0.face != nil }.count, recent.filter { $0.face == nil && $0.body }.count, recent.filter { $0.face == nil && !$0.body }.count)
-    }
 }
 
 /// Looks at the camera about twice a second and reports what it saw. Runs off the main thread.
@@ -136,8 +127,6 @@ final class PresenceDimmer: ObservableObject {
     @Published private(set) var cameraAuthorized = false
     @Published private(set) var calibrating = false
     @Published private(set) var calibrationFailed = false
-    /// DIAGNOSTIC (G): "face 17 · body 2 · nothing 1" over the last 20 pictures, shown in Settings. Remove with `PresenceTracker.summary`.
-    @Published private(set) var diagnostic: String?
     private var calibrationEnds: Date?
     private var calibrationSamples: [Double] = []
 
@@ -233,7 +222,6 @@ final class PresenceDimmer: ObservableObject {
         tracker = nil
         activeSince = nil
         lastFaceWidth = nil
-        diagnostic = nil
         if dimFactor != 1 { dimFactor = 1 }
         applyOverlay(instant: true)
     }
@@ -337,10 +325,6 @@ final class PresenceDimmer: ObservableObject {
         }
         tracker?.record(sighting, at: now)
         lastFaceWidth = sighting.face
-        // DIAGNOSTIC (G)
-        if let summary = tracker?.summary {
-            diagnostic = "Last \(summary.face + summary.body + summary.nothing) checks: face \(summary.face) · body \(summary.body) · nothing \(summary.nothing)"
-        }
     }
 
     // MARK: Overlay
